@@ -33,13 +33,16 @@
       <input id="progsearch" placeholder="e.g. data science, biology honours, psychology BA" autocomplete="off">
     </label>
     <div id="searchhits" class="hits"></div>
-    <div class="grid4">
+    <div class="grid5">
       <label>Year you started
         <select id="year"></select>
         <small>Your rules come from this year's calendar.</small>
       </label>
       <label>Degree
         <select id="degree"></select>
+      </label>
+      <label>Faculty
+        <select id="faculty"></select>
       </label>
       <label>Program
         <select id="progname"></select>
@@ -75,6 +78,7 @@
   <section class="hidden" id="results">
     <div class="card headline" id="headline"></div>
     <div class="card todo" id="todo"></div>
+    <div class="card hidden" id="cats"></div>
     <div id="sections"></div>
     <div class="card" id="mycourses"></div>
     <details class="card adjust">
@@ -92,7 +96,7 @@
   </section>
 
   <section class="card hidden" id="finder">
-    <h2>Courses that count toward: <span id="findertitle"></span></h2>
+    <h2>Suggested next courses for: <span id="findertitle"></span></h2>
     <div class="row">
       <input id="topic" placeholder="Filter by topic, e.g. psychology, film, data, ethics">
       <label class="check"><input type="checkbox" id="onlymet"> Only courses I can take now</label>
