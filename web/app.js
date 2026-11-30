@@ -103,14 +103,16 @@ function showCoverage() {
 
 // ---------------------------------------------------------------- program picker
 function parseTitle(p) {
-  const parts = p.title.split(" - ").map((s) => s.trim());
+  // "Psychology - Bachelor of Arts- Honours" and "... International Bachelor of Arts -Honours" occur too
+  const parts = p.title.split(/\s+-\s*|\s*-\s+/).map((s) => s.trim()).filter(Boolean);
   let degree = (parts[1] || "").replace(/^Bachelors of/, "Bachelor of").trim();
-  let type = parts.slice(2).join(" - ").replace(/^90 credits$/i, "90 Credits").trim();
-  if (parts.length === 1) { degree = "Other programs"; type = "—"; }
+  let type = parts.slice(2).join(" ").replace(/^90 credits$/i, "90 Credits").replace(/\s+/g, " ").trim();
+  if (parts.length === 1) { degree = "Certificates and other programs"; type = "—"; }
   if (degree === "Honours Minor") { type = type || "Minor (added to another degree)"; }
   if (!type) type = "Standard";
   const fac = (p.code || "").split("-")[0];
-  return { ...p, name: parts[0], degree, type, fac };
+  const facName = (p.faculty || fac || "Other").replace(/\s*\([A-Z]{2}\)\s*$/, "");
+  return { ...p, name: parts[0], degree, type, fac, facName };
 }
 
 function setYearPrograms() {
@@ -118,16 +120,31 @@ function setYearPrograms() {
   const counts = {};
   PROGS.forEach((p) => { counts[p.degree] = (counts[p.degree] || 0) + 1; });
   const first = ["Bachelor of Science", "Bachelor of Arts"];
-  const rank = (d) => (first.indexOf(d) + 1) || (d === "Other programs" ? 999 : 99);
+  const rank = (d) => (first.indexOf(d) + 1) || (d.startsWith("Certificates") ? 999 : 99);
   const degrees = Object.keys(counts).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const prev = $("degree").value;
   $("degree").innerHTML = degrees.map((d) => `<option>${esc(d)}</option>`).join("");
   $("degree").value = degrees.includes(prev) ? prev : degrees[0];
+  fillFaculties();
+}
+
+function fillFaculties() {
+  const inDeg = PROGS.filter((p) => p.degree === $("degree").value);
+  const facs = [...new Set(inDeg.map((p) => p.facName))].sort((a, b) => a.localeCompare(b));
+  const prev = $("faculty").value;
+  $("faculty").innerHTML = (facs.length > 1 ? `<option value="">All faculties</option>` : "") +
+    facs.map((f) => `<option>${esc(f)}</option>`).join("");
+  if (facs.includes(prev) || (prev === "" && facs.length > 1)) $("faculty").value = prev;
   fillNames();
 }
 
+function progsInScope() {
+  const f = $("faculty").value;
+  return PROGS.filter((p) => p.degree === $("degree").value && (!f || p.facName === f));
+}
+
 function fillNames() {
-  const names = [...new Set(PROGS.filter((p) => p.degree === $("degree").value).map((p) => p.name))].sort((a, b) => a.localeCompare(b));
+  const names = [...new Set(progsInScope().map((p) => p.name))].sort((a, b) => a.localeCompare(b));
   const prev = $("progname").value;
   $("progname").innerHTML = names.map((n) => `<option>${esc(n)}</option>`).join("");
   if (names.includes(prev)) $("progname").value = prev;
@@ -135,7 +152,7 @@ function fillNames() {
 }
 
 function fillTypes() {
-  const opts = PROGS.filter((p) => p.degree === $("degree").value && p.name === $("progname").value);
+  const opts = progsInScope().filter((p) => p.name === $("progname").value);
   const order = ["Honours", "Specialized Honours", "Honours Major/Minor", "Honours Double Major", "90 Credits", "Standard"];
   opts.sort((a, b) => ((order.indexOf(a.type) + 99) % 99) - ((order.indexOf(b.type) + 99) % 99) || a.type.localeCompare(b.type));
   const seen = {};
@@ -157,7 +174,8 @@ function showChosen() {
 function selectProgram(pid) {
   const p = PROGS.find((x) => x.pid === pid);
   if (!p) return;
-  $("degree").value = p.degree; fillNames();
+  $("degree").value = p.degree; fillFaculties();
+  $("faculty").value = [...$("faculty").options].some((o) => o.value === p.facName) ? p.facName : ""; fillNames();
   $("progname").value = p.name; fillTypes();
   $("progtype").value = p.pid; showChosen();
   $("searchhits").innerHTML = "";
@@ -296,11 +314,13 @@ function render(out) {
   };
   todo.innerHTML = (!missing.length && !manual.length)
     ? `<h2>✓ Nothing missing</h2><p>Every requirement the checker can read is done${inprog.length ? " or in progress" : ""}. Confirm with your advisor before you apply to graduate.</p>`
-    : `<h2>Still to do (${missing.length})</h2><ul>${missing.map((l) => `<li><div class="where">${esc(l.section)}${titleOf(l) !== l.section ? ` › ${esc(titleOf(l))}` : ""}</div>${what(l)}</li>`).join("")}
+    : `<h2>Still to do (${missing.length})</h2><ul>${missing.map((l) => `<li class="req-like"><div class="where">${esc(l.section)}${titleOf(l) !== l.section ? ` › ${esc(titleOf(l))}` : ""}</div>${what(l)}
+         ${["bucket", "credits_from"].includes(l.kind) && (l.kind === "bucket" || (l.items || []).length > 3) ? `<div><button class="small link" data-elig="${esc(l.rule_id)}">See every course that counts</button></div><div class="elig hidden"></div>` : ""}</li>`).join("")}
        ${manual.map((l) => `<li class="manual"><div class="where">${esc(l.section)} › ${esc(titleOf(l))}</div>Ask an advisor: ${esc((l.message || "").replace(/^Confirm with an advisor /, ""))}</li>`).join("")}</ul>
        ${inprog.length ? `<p class="status">${inprog.length} more will be complete when your in-progress courses finish.</p>` : ""}`;
 
   $("sections").innerHTML = out.sections.map(sectionCard).join("");
+  renderCategories();
   myCourses(out.courses);
 }
 
@@ -347,8 +367,10 @@ function leaf(l) {
   const st = l.status === "info" ? "met" : l.status;
   const title = titleOf(l);
   const used = (l.used || []).map((u) => `<span class="chip ${u.status === "passed" ? "done" : "in_progress"}">${u.status === "passed" ? "✓" : "◔"} ${esc(u.course)} <small>${esc(u.grade)}</small></span>`).join("");
-  const findBtn = ["missing", "in_progress"].includes(st) && ["bucket", "credits_from"].includes(l.kind)
-    ? `<button class="small" data-rule="${esc(l.rule_id)}" data-label="${esc(title)}">Find courses that count</button>` : "";
+  const browse = (l.kind === "bucket" && !["manual", "info"].includes(l.status)) || (l.kind === "credits_from" && (l.items || []).length > 4)
+    ? `<button class="small" data-elig="${esc(l.rule_id)}">See every course that counts</button>` : "";
+  const findBtn = browse + (["missing", "in_progress"].includes(st) && ["bucket", "credits_from"].includes(l.kind)
+    ? ` <button class="small ghost" data-rule="${esc(l.rule_id)}" data-label="${esc(title)}">Suggest what I can take next</button>` : "");
   let inner = "";
   if (l.kind === "all_of") {
     inner = `<div class="chips">${(l.items || []).map(chip).join("")}</div>`;
@@ -358,6 +380,8 @@ function leaf(l) {
     inner = `<div class="req-note">${l.credits} credits from ${l.items.length > 1 ? "these courses" : "this course"}</div>
       <div class="chips">${took.map(chip).join("")}${st !== "met" && rest.length <= 4 ? rest.map((i) => `<span class="chip ${st === "missing" ? "missing" : "option"}" title="${esc(i.title)}">${st === "missing" ? "✗" : ""} ${esc(i.course)}</span>`).join("") : ""}</div>
       ${rest.length > 4 || (st === "met" && rest.length) ? `<details class="opts"><summary>${st === "met" ? "Other options" : "Options"} (${rest.length})</summary><div class="chips">${rest.map((i) => `<span class="chip option" title="${esc(i.title)}">${esc(i.course)}${i.title ? ` <small>${esc(i.title)}</small>` : ""}</span>`).join("")}</div></details>` : ""}`;
+  } else if (l.kind === "bucket" && l.status === "info") {
+    inner = `<div class="req-note">${esc(l.message || "")}</div>`;
   } else if (l.kind === "bucket") {
     inner = `${l.rule_text ? `<div class="req-note">${esc(l.rule_text)}</div>` : ""}<div class="chips">${used || (st === "manual" ? "" : `<span class="chip grey">none yet</span>`)}</div>`;
   } else {
@@ -367,7 +391,83 @@ function leaf(l) {
   const why = ((l.message || "").match(/\(([^)]*)\)/) || [])[1] || "unclear wording";
   const askLine = st === "manual" ? `<div class="ask">The checker can't read this rule (${esc(why)}). Ask your advisor.</div>` : "";
   return `<div class="req"><div class="req-head"><div class="req-title">${esc(title)}</div><span class="pill ${st}">${PILL[st] || st}</span></div>
-    ${inner}${needLine}${askLine}${findBtn ? `<div style="margin-top:8px">${findBtn}</div>` : ""}</div>`;
+    ${inner}${needLine}${askLine}${findBtn ? `<div style="margin-top:8px">${findBtn}</div>` : ""}<div class="elig hidden"></div></div>`;
+}
+
+// ---------------------------------------------------------------- what counts where
+function renderCategories() {
+  const cats = JSON.parse(api.categories());
+  const box = $("cats");
+  if (!cats.length) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const rows = cats.map((c) => {
+    const st = c.status === "info" ? "met" : c.status;
+    const label = c.title && !/^(credits?|requirement)$/i.test(c.title) ? c.title : "";
+    const counts = c.counts ? `Counts: ${esc(c.counts)}` : `The checker can't read this rule (${esc(c.why_manual)}).`;
+    return `<div class="req cat"><div class="req-head"><div><div class="req-title">${esc(c.section)}${label && label !== c.section ? ` › ${esc(label)}` : ""}</div>
+        <div class="req-note">${counts}</div></div>
+        <span class="pill ${st}">${PILL[st] || st}${c.need && st !== "met" ? ` · ${c.need} cr left` : ""}</span></div>
+      <div class="chips">${c.used.map((u) => `<span class="chip done">✓ ${esc(u)}</span>`).join("") || (c.counts && st !== "met" ? `<span class="chip missing">✗ nothing counted yet</span>` : "")}</div>
+      ${c.counts && c.status !== "info" ? `<div style="margin-top:8px"><button class="small" data-elig="${esc(c.rule_id)}">See every course that counts</button></div>` : ""}
+      <div class="elig hidden"></div></div>`;
+  }).join("");
+  box.innerHTML = `<h2>What counts where: electives, breadth and general education</h2>
+    <p class="hint">Each of these rules accepts courses from certain departments or categories. Open one to see every course in your calendar year that counts, by department, with the ones you've taken ticked.</p>${rows}`;
+}
+
+function toggleElig(btn) {
+  const holder = btn.closest(".req, .req-like, li");
+  const panel = holder && holder.querySelector(".elig");
+  if (!panel) return;
+  if (!panel.classList.contains("hidden")) { panel.classList.add("hidden"); btn.textContent = "See every course that counts"; return; }
+  panel.classList.remove("hidden");
+  btn.textContent = "Hide the list";
+  panel.dataset.rule = btn.dataset.elig;
+  panel.innerHTML = `<div class="row"><input class="eligq" placeholder="Filter: a topic, a word in the title, or a code like HIST"></div><div class="eligbody"></div>`;
+  const q = panel.querySelector(".eligq");
+  q.oninput = () => { clearTimeout(q._t); q._t = setTimeout(() => fillElig(panel), 300); };
+  fillElig(panel);
+}
+
+function fillElig(panel) {
+  const query = panel.querySelector(".eligq").value.trim();
+  const out = JSON.parse(api.eligible(panel.dataset.rule, "", query));
+  const body = panel.querySelector(".eligbody");
+  if (out.error) { body.innerHTML = `<p class="hint">${esc(out.error)}</p>`; return; }
+  if (!out.total) { body.innerHTML = `<p class="hint">No course matches${query ? ` “${esc(query)}”` : ""}.</p>`; return; }
+  body.innerHTML = `<p class="hint"><b>${out.total.toLocaleString()} course${out.total === 1 ? "" : "s"}</b> in ${out.departments} department${out.departments === 1 ? "" : "s"} count${out.total === 1 ? "s" : ""} toward this${query ? ` (matching “${esc(query)}”)` : ""}.
+      ${out.taken ? `You've taken ${out.taken}.` : "You haven't taken any yet."} ${out.note ? esc(out.note) : ""}</p>
+    <div class="depts">${out.groups.map((g) => deptBlock(g, out.summary || out.groups.length > 1)).join("")}</div>`;
+  body.querySelectorAll("details.dept").forEach((d) => {
+    const load = () => {
+      if (!d.open || d.dataset.loaded) return;
+      const one = JSON.parse(api.eligible(panel.dataset.rule, d.dataset.subject, query));
+      d.querySelector(".dlist").innerHTML = courseRows((one.groups[0] || {}).courses || []);
+      d.dataset.loaded = "1";
+    };
+    d.ontoggle = load;
+    load();                      // departments with courses you've taken open straight away
+  });
+}
+
+function deptBlock(g, collapsed) {
+  const head = `<b>${esc(g.subject)}</b>${g.name ? ` ${esc(g.name)}` : ""} <span class="status">· ${g.count} course${g.count === 1 ? "" : "s"}</span>${g.taken ? ` <span class="chip done">✓ ${g.taken} taken</span>` : ""}`;
+  const rows = g.courses ? courseRows(g.courses) : "";
+  return `<details class="dept" data-subject="${esc(g.subject)}" ${g.courses ? 'data-loaded="1"' : ""} ${!collapsed || g.taken ? "open" : ""}>
+    <summary>${head}</summary><div class="dlist">${rows || (g.courses ? "" : `<p class="status">Loading…</p>`)}</div></details>`;
+}
+
+function courseRows(list) {
+  const pre = { met: ["good", "can take now"], pending: ["warn", "prerequisite in progress"], missing: ["bad", "missing prerequisite"], check: ["warn", "extra condition"] };
+  return `<table class="courses elig-t"><tbody>${list.map((c) => {
+    const mark = c.state === "done" ? `<span class="chip done">✓ taken</span>` : c.state === "in_progress" ? `<span class="chip in_progress">◔ in progress</span>`
+      : c.state === "blocked" ? `<span class="chip grey">can't take</span>` : c.state ? `<span class="chip grey">${esc(c.state)}</span>` : "";
+    const [cls, txt] = pre[c.prereq] || ["", ""];
+    const where = c.state && c.counted_in && c.counted_in.length ? `<div class="where">counted toward ${esc(c.counted_in.join("; "))}</div>` : "";
+    return `<tr class="${c.state === "done" || c.state === "in_progress" ? "took" : ""}"><td class="code"><b>${esc(c.course)}</b><div class="status">${c.credits} cr</div></td>
+      <td>${esc(c.title)}${where}${c.note ? `<div class="where">${esc(c.note)}</div>` : ""}</td>
+      <td class="st">${mark}${!c.state && txt ? `<span class="chip ${cls}" title="${esc(c.prereq_note)}">${txt}</span>` : ""}</td></tr>`;
+  }).join("")}</tbody></table>`;
 }
 
 function myCourses(courses) {
@@ -468,13 +568,16 @@ async function ask() {
 
 // ---------------------------------------------------------------- wiring
 document.addEventListener("click", (e) => {
+  const el = e.target.closest("button[data-elig]");
+  if (el) { e.preventDefault(); toggleElig(el); return; }
   const b = e.target.closest("button[data-rule]");
   if (b) { e.preventDefault(); showCourses(b.dataset.rule, b.dataset.label); return; }
   const h = e.target.closest("button.hit");
   if (h) { e.preventDefault(); selectProgram(h.dataset.pid); }
 });
 $("year").onchange = () => { setYearPrograms(); showCoverage(); fetchYear(yearInfo().slug); prepareYear(); updateRunButton(); };
-$("degree").onchange = fillNames;
+$("degree").onchange = fillFaculties;
+$("faculty").onchange = fillNames;
 $("progname").onchange = fillTypes;
 $("progtype").onchange = showChosen;
 $("progsearch").oninput = searchPrograms;
