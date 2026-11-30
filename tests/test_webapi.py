@@ -110,3 +110,15 @@ def test_categories_overview(catalog):
     assert "General Education" in names and "Additional Elective Credits" in names
     ns = [c for c in cats if c["rule_id"] == "General Education:A.1.1"][0]
     assert ns["counts"].startswith("Non-Science") and ns["used"] == ["AP/HIST 1010"]
+
+
+def test_stream_options_are_asked_first_and_respected(catalog):
+    out = load(catalog)
+    opts = json.loads(webapi.options("P"))
+    streams = [g for g in opts if len(g["options"]) == 5]
+    assert streams and [o["label"] for o in streams[0]["options"]][:4] == ["Business", "Health", "Computation", "Optimization"]
+    sug = json.loads(webapi.suggest_options("P", SYNTH))
+    assert any(s["suggested"] == "Computation" for s in sug)          # the sample student's courses point to Computation
+    chosen = json.loads(webapi.audit("P", SYNTH, "", "Optimization"))
+    stream = find(chosen["sections"], lambda v: v.get("kind") == "group" and len(v.get("options", [])) == 5)
+    assert stream["chosen"] == ["Optimization"]
