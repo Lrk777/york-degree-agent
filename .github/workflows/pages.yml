@@ -108,7 +108,7 @@ jobs:
           python -m ydn.cli export --db data/york.db --out site/data --ay 2026 | tee export.json
           cp web/* site/
           mkdir -p site/py/ydn
-          MODS="__init__ codes descparse tree catalog freetext transcript audit suggest report retrieval agent webapi"
+          MODS="__init__ reference codes descparse tree catalog freetext transcript audit suggest report retrieval agent webapi"
           for m in $MODS; do cp src/ydn/$m.py site/py/ydn/; done
           python -c "import json,sys; print(json.dumps([m+'.py' for m in sys.argv[1:]]))" $MODS > site/py/manifest.json
           cat $(find parts -name 'dq-*.json' -o -name 'sync-*.json' | sort) > site/data/pipeline-report.txt || true
