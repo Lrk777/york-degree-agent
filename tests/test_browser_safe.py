@@ -3,7 +3,7 @@ import builtins
 import importlib
 import sys
 
-BROWSER_MODULES = "codes descparse tree catalog freetext transcript audit suggest report retrieval agent webapi".split()
+BROWSER_MODULES = "reference codes descparse tree catalog freetext transcript audit suggest report retrieval agent webapi".split()
 
 
 def test_browser_modules_need_no_server_libraries(monkeypatch):
