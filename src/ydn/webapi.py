@@ -10,7 +10,7 @@ from .catalog import BucketLibrary, Catalog
 from .codes import parse_code
 from .report import render
 from .retrieval import Chunk, Retriever, chunks_from_rules
-from .suggest import open_requirements
+from .suggest import _blocked, _root, open_requirements, prereq_status
 from .transcript import parse_transcript_text, redact
 from .tree import Node
 
@@ -146,6 +146,7 @@ def audit(pid: str, transcript: str, major_override: str = "", stream: str = "")
     streams = [[c.label for c in g.children] for g in tree.walk()
                if g.kind == "group" and g.mode != "all" and all(c.label for c in g.children) and len(g.children) > 2]
     sections, courses = _checklist(agent.result, att, cat)
+    S["used_by"] = {c["course"]: c["counted_in"] for c in courses}
     return json.dumps({"program": p["title"], "year": S["year"], "major_subjects": sorted(major),
                        "streams": streams, "result": agent.result.to_dict(), "report": render(agent.result),
                        "open": agent.tool("get_progress", {})["open_requirements"],
@@ -169,6 +170,124 @@ def courses_for(rule_id: str, query: str = "", limit: int = 30) -> str:
         courses.sort(key=lambda c: -score(c))
     out["courses"] = courses[:limit]
     out["total_matching"] = len(courses)
+    return json.dumps(out)
+
+
+# ---------------------------------------------------------------- every course that counts
+BIG = 400          # above this many courses, the page gets department counts first and opens one at a time
+
+
+def _subject_names() -> dict:
+    out = {}
+    for name, subs in S["catalog"].subject_names.items():
+        for sub in subs:
+            out.setdefault(sub.strip(), name.title().replace(" And ", " and ").replace(" Of ", " of "))
+    return out
+
+
+def eligible(rule_id: str, subject: str = "", query: str = "") -> str:
+    """Every course in this calendar year that would count toward one requirement, grouped by department,
+    with what the student has already done. Unlike courses_for(), nothing is filtered out: courses the
+    student took, and ones the program already requires elsewhere, are shown and marked."""
+    agent = S["agent"]
+    r = agent._by_id.get(rule_id)
+    if r is None:
+        return json.dumps({"error": "Unknown requirement."})
+    n, aud, cat, att = r.node, agent.auditor, S["catalog"], agent.attempts
+    rule, why_rule = "", ""
+    if n.kind in ("all_of", "credits_from"):
+        pool = [(cat.get(c), "listed for this requirement") for c in n.courses]
+        pool = [(c, w) for c, w in pool if c is not None]
+        rule = "Listed courses"
+    elif n.kind == "bucket":
+        spec, why = aud.resolve_bucket(n)
+        if spec is None:
+            return json.dumps({"error": "The checker can't read this rule (" + why + "), so it can't list courses. Ask an advisor."})
+        rule, why_rule = spec.name, spec.note
+        pool = []
+        for c in cat.courses:
+            if c.code.fac == "GS":          # graduate studies courses aren't open to undergraduates
+                continue
+            ok, w = spec.check(c, aud.major, False)
+            if ok:
+                pool.append((c, w))
+    else:
+        return json.dumps({"error": "This requirement counts credits, not specific courses."})
+    required = {c.key for node in _root(r).node.walk() if node.kind in ("all_of", "credits_from") for c in node.courses} \
+        if n.kind == "bucket" else set()
+    used_here = {a.code.key for a in r.used}
+    names = _subject_names()
+    q = [w for w in query.lower().split() if w]
+    groups: dict = {}
+    for c, w in pool:
+        if q and not all(x in f"{c.code.full} {c.title} {c.desc.text}".lower() for x in q):
+            continue
+        g = groups.setdefault(c.subject_full, {"subject": c.subject_full, "name": names.get(c.subject_full, ""),
+                                               "count": 0, "taken": 0, "courses": []})
+        g["count"] += 1
+        state = ""
+        for a in att:
+            if a.code.same_course(c.code):
+                state = {"passed": "done", "in_progress": "in_progress"}.get(a.status, a.status)
+                if state in ("done", "in_progress"):
+                    break
+        if state in ("done", "in_progress"):
+            g["taken"] += 1
+        g["courses"].append((c, w, state))
+    total = sum(g["count"] for g in groups.values())
+    summary = total > BIG and not subject and not q
+    out_groups = []
+    for key in sorted(groups, key=lambda k: (-groups[k]["taken"], k)):
+        g = groups[key]
+        item = {k: g[k] for k in ("subject", "name", "count", "taken")}
+        if not summary and (not subject or key == subject):
+            rows = []
+            for c, w, state in sorted(g["courses"], key=lambda t: (t[2] == "", t[0].code.level, t[0].code.num)):
+                note = ""
+                if not state:
+                    if _blocked(c, att):
+                        state, note = "blocked", "excluded by a course you took"
+                    elif c.code.key in required:
+                        note = "your program already requires this elsewhere"
+                st, pre = ("", "") if state else prereq_status(c.desc.prereq, att)
+                rows.append({"course": c.code.full, "title": c.title, "credits": c.credits, "level": c.code.level,
+                             "state": state, "note": note, "prereq": st, "prereq_note": pre,
+                             "counted_here": c.code.key in used_here,
+                             "counted_in": S.get("used_by", {}).get(c.code.full, []) if state else []})
+            item["courses"] = rows
+        if not subject or key == subject:
+            out_groups.append(item)
+    return json.dumps({"rule": rule, "note": why_rule, "total": total, "departments": len(groups),
+                       "summary": summary, "groups": out_groups,
+                       "taken": sum(g["taken"] for g in groups.values())}, default=str)
+
+
+def categories() -> str:
+    """Every free-text requirement (electives, breadth, general education, outside the major) in the
+    current check, with what kind of courses count, for the "what counts where" overview."""
+    agent = S["agent"]
+    out = []
+
+    def walk(r, section):
+        n = r.node
+        if r.status == "not_chosen":
+            return
+        if n.kind == "group":
+            if section is None:
+                section = n.label or "Requirements"
+            for c in r.children:
+                walk(c, section if section != "" else (n.label or "Requirements"))
+            return
+        if n.kind != "bucket":
+            return
+        spec, why = agent.auditor.resolve_bucket(n)
+        out.append({"rule_id": n.rule_id, "section": section or "", "title": n.label or "",
+                    "status": r.status, "need": round(r.need, 2), "credits": n.credits,
+                    "counts": spec.name if spec else ("covered by your other program" if why == "covered" else ""),
+                    "why_manual": "" if spec else why, "text": n.text[:300],
+                    "used": [a.code.full for a in r.used]})
+    for sec in agent.result.children:
+        walk(sec, None)
     return json.dumps(out)
 
 

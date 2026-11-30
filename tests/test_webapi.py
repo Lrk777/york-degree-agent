@@ -80,3 +80,33 @@ def test_search_index_is_built_lazily(catalog):
     assert r._r is None
     r.search("pass fail", "FW25/26")
     assert r._r is not None
+
+
+def test_eligible_lists_every_course_by_department(catalog):
+    load(catalog)
+    out = json.loads(webapi.eligible("General Education:A.1.1"))       # Non-Science
+    assert "error" not in out and out["total"] > 0
+    subs = {g["subject"] for g in out["groups"]}
+    assert "AP/HIST" in subs and not any(s.startswith("SC/") for s in subs)
+    hist = [g for g in out["groups"] if g["subject"] == "AP/HIST"][0]
+    taken = [c for c in hist["courses"] if c["course"] == "AP/HIST 1010"][0]
+    assert taken["state"] == "done" and taken["counted_here"] and hist["taken"] >= 1
+    # one department at a time, and text search
+    one = json.loads(webapi.eligible("General Education:A.1.1", "AP/HIST"))
+    assert [g["subject"] for g in one["groups"]] == ["AP/HIST"]
+
+
+def test_eligible_on_a_course_list_and_on_unknown(catalog):
+    load(catalog)
+    out = json.loads(webapi.eligible("Major Requirements:C"))
+    assert out["total"] >= 10 and any(c["state"] == "done" for g in out["groups"] for c in g["courses"])
+    assert "error" in json.loads(webapi.eligible("nope"))
+
+
+def test_categories_overview(catalog):
+    load(catalog)
+    cats = json.loads(webapi.categories())
+    names = {c["section"] for c in cats}
+    assert "General Education" in names and "Additional Elective Credits" in names
+    ns = [c for c in cats if c["rule_id"] == "General Education:A.1.1"][0]
+    assert ns["counts"].startswith("Non-Science") and ns["used"] == ["AP/HIST 1010"]

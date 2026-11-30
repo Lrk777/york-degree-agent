@@ -99,7 +99,9 @@ def coverage(con, year: str, buckets: BucketLibrary) -> dict:
                 continue
             if n.kind == "bucket":
                 spec, why = aud.resolve_bucket(n)
-                if spec is None:
+                if spec is None and why == "covered":
+                    k = "covered_by_other_program"
+                elif spec is None:
                     k = "advisor"
                     reasons[why.split(":")[0].split(",")[0]] += 1
                 else:
