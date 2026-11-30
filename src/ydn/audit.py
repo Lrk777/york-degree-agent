@@ -68,6 +68,8 @@ class Auditor:
                               " ".join(spec.spec.get("notes", [])), "rules file"), None
         r: Rule = interpret(n.text, n.section, n.label, self.catalog.subject_names, self.catalog.subjects)
         if not r.usable:
+            if r.covered:
+                return None, "covered"
             if r.needs:
                 why = f"needs {r.needs}, which isn't loaded yet"
             elif r.minor:
@@ -171,6 +173,10 @@ class Auditor:
             return
         if n.kind == "bucket":
             spec, why = self.resolve_bucket(n)
+            if spec is None and why == "covered":
+                r.status = "info"
+                r.message = "Covered by the other program you're enrolled in (double major or major/minor); nothing extra to take here."
+                return
             if spec is None:
                 r.status = "manual"
                 r.need = n.credits
