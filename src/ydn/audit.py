@@ -47,6 +47,7 @@ class BucketRule:
     min_areas: Optional[int] = None
     note: str = ""
     source: str = ""            # 'rules file' or 'interpreted'
+    short: str = ""             # plain name ("Mathematics, 1000 level")
 
     def check(self, course, major, pass_fail=False):
         return self.check_fn(course, major, pass_fail)
@@ -65,7 +66,7 @@ class Auditor:
         spec = self.buckets.for_text(n.text, self.fac)
         if spec is not None:
             return BucketRule(spec.name, lambda c, m, pf: spec.check(c, m, pf), spec.spec.get("min_areas"),
-                              " ".join(spec.spec.get("notes", [])), "rules file"), None
+                              " ".join(spec.spec.get("notes", [])), "rules file", spec.name), None
         r: Rule = interpret(n.text, n.section, n.label, self.catalog.subject_names, self.catalog.subjects)
         if not r.usable:
             if r.covered:
@@ -80,7 +81,7 @@ class Auditor:
 
         def fn(course, major, pass_fail, r=r):
             return r.check(course, major)
-        return BucketRule(r.describe(), fn, None, r.note or "", "interpreted"), None
+        return BucketRule(r.describe(), fn, None, r.note or "", "interpreted", r.short()), None
 
     # ------------------------------------------------------------ helpers
     def course_for(self, a: Attempt) -> Course:
