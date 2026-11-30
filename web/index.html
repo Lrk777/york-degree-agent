@@ -3,99 +3,110 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Degree Navigator — unofficial York degree planner</title>
-<meta name="description" content="Unofficial degree checklist for York University students: pick your program, upload your courses, see what's done and what's left.">
+<title>Degree Navigator — unofficial degree checker for York students</title>
+<meta name="description" content="Unofficial degree checker for York University students: pick your program and stream, upload your grade report (PDF, screenshot, CSV or text), and see what's done and what's left.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
+<div class="utility"><div class="wrap">Unofficial student-built tool · not a York University website · always confirm with your Faculty's advising office</div></div>
+<header class="masthead">
   <div class="wrap">
-    <div class="brand"><span class="mark">◆</span> Degree Navigator <span class="tag">unofficial</span></div>
-    <p class="sub">Pick your program, add your courses, and see every requirement marked done or still needed, from York's public academic calendar.</p>
+    <div class="brand">Degree Navigator</div>
+    <div class="tagline">Check your York degree progress from your grade report</div>
   </div>
 </header>
+<nav class="stepper" aria-label="Steps">
+  <div class="wrap">
+    <ol>
+      <li data-step="1" class="on"><span>1</span> Program</li>
+      <li data-step="2"><span>2</span> Stream / options</li>
+      <li data-step="3"><span>3</span> Your courses</li>
+      <li data-step="4"><span>4</span> Results</li>
+    </ol>
+  </div>
+</nav>
 
 <main class="wrap">
-  <div class="notice">
-    Not affiliated with York University. The Academic Calendar for the year you entered your program is the official source.
-    Use this to prepare, then <strong>confirm with your Faculty's advising office</strong>.
-    Your course list stays in this browser tab: nothing is uploaded or saved.
-  </div>
-
   <div class="loading" id="loading">
     <div class="loadbar"><div class="loadfill" id="loadfill"></div></div>
     <p class="status" id="loadstatus">Starting…</p>
   </div>
 
-  <section class="card" id="step1">
-    <h2><span class="num">1</span> Your degree</h2>
-    <label class="search">Search for your program
+  <!-- 1. program -->
+  <section class="panel" id="s1">
+    <h2><span class="num">1</span> Your program</h2>
+    <p class="hint">Pick the calendar year you started your program in: your degree rules come from that year's Academic Calendar.</p>
+    <label class="search">Search
       <input id="progsearch" placeholder="e.g. data science, biology honours, psychology BA" autocomplete="off">
     </label>
     <div id="searchhits" class="hits"></div>
     <div class="grid5">
-      <label>Year you started
-        <select id="year"></select>
-        <small>Your rules come from this year's calendar.</small>
-      </label>
-      <label>Degree
-        <select id="degree"></select>
-      </label>
-      <label>Faculty
-        <select id="faculty"></select>
-      </label>
-      <label>Program
-        <select id="progname"></select>
-      </label>
-      <label>Type
-        <select id="progtype"></select>
-      </label>
+      <label>Year you started<select id="year"></select></label>
+      <label>Degree<select id="degree"></select></label>
+      <label>Faculty<select id="faculty"></select></label>
+      <label>Program<select id="progname"></select></label>
+      <label>Type<select id="progtype"></select></label>
     </div>
     <p class="chosen" id="chosen"></p>
+    <div class="row"><button class="primary" id="to2">Next: stream / options</button></div>
   </section>
 
-  <section class="card" id="step2">
-    <h2><span class="num">2</span> Your courses</h2>
+  <!-- 2. options -->
+  <section class="panel hidden" id="s2">
+    <h2><span class="num">2</span> Stream and options</h2>
+    <div id="optbox"></div>
+    <div class="row"><button class="primary" id="to3">Next: your courses</button> <button class="ghost" id="back1">Back</button></div>
+  </section>
+
+  <!-- 3. courses -->
+  <section class="panel hidden" id="s3">
+    <h2><span class="num">3</span> Your courses</h2>
+    <p class="hint">Upload your grade report from York's <em>My courses &amp; grades</em> page. A PDF, a screenshot (PNG/JPG), a photo of the screen, a CSV or a text file all work, and you can add several files. You can also paste a screenshot here with <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>V</kbd>. Everything is read inside this browser tab; nothing is uploaded.</p>
     <div class="drop" id="drop">
-      <input type="file" id="file" accept=".pdf,.txt,.csv,text/plain,text/csv,application/pdf" hidden>
-      <button id="pick" class="primary">Upload your course list</button>
-      <span class="hint">PDF, text or CSV, e.g. your unofficial transcript. Or drop the file here.</span>
+      <input type="file" id="file" multiple accept=".pdf,.txt,.csv,.tsv,.png,.jpg,.jpeg,.webp,.gif,.bmp,.heic,image/*,text/plain,text/csv,application/pdf" hidden>
+      <button id="pick" class="primary">Choose files</button>
+      <span class="hint">or drop them here</span>
+    </div>
+    <div class="reading hidden" id="reading">
+      <div class="loadbar"><div class="loadfill" id="readfill"></div></div>
+      <p class="status" id="readstatus"></p>
     </div>
     <details class="paste" id="pastebox">
-      <summary>Or paste / type your courses</summary>
-      <p class="hint">One course per line, e.g. <code>2024 FW SC MATH 2030 3.00 B</code>. Use <code>IP</code> for courses in progress.
-        Names and student numbers are removed before anything is read.</p>
-      <textarea id="transcript" rows="8" spellcheck="false" placeholder="2023 FW SC MATH 1013 3.00 A&#10;2023 FW LE EECS 1015 3.00 B+&#10;2025 FW SC MATH 3330 3.00 IP"></textarea>
+      <summary>Or type / paste your courses as text</summary>
+      <p class="hint">One course per line, in any order, e.g. <code>FW23 SC MATH 1013 3.00 A</code>. Leave the grade off (or write IP) for courses in progress.</p>
+      <textarea id="transcript" rows="7" spellcheck="false" placeholder="FW23 SC MATH 1013 3.00 A&#10;FW23 LE EECS 1015 3.00 B+&#10;FW25 SC MATH 3330 3.00 IP"></textarea>
     </details>
-    <div id="detected" class="detected hidden"></div>
-    <div class="row">
-      <button id="run" class="primary big">Check my degree</button>
-      <button id="sample" class="ghost">Try a sample student</button>
-      <span class="status" id="readcount"></span>
-    </div>
+    <div id="readcheck" class="hidden"></div>
+    <div id="suggestbox" class="hidden"></div>
+    <div class="row"><button id="run" class="primary big">Check my degree</button> <button id="sample" class="ghost">Try a sample student</button> <button class="ghost" id="back2">Back</button>
+      <span class="status" id="readcount"></span></div>
   </section>
 
+  <!-- 4. results -->
   <section class="hidden" id="results">
-    <div class="card headline" id="headline"></div>
-    <div class="card todo" id="todo"></div>
-    <div class="card hidden" id="cats"></div>
-    <div id="sections"></div>
-    <div class="card" id="mycourses"></div>
-    <details class="card adjust">
+    <div class="panel summary" id="summary"></div>
+    <div class="twocol">
+      <div class="panel todo" id="todo"></div>
+      <div class="panel donecol" id="done"></div>
+    </div>
+    <div class="panel hidden" id="cats"></div>
+    <details class="panel" id="fullbox">
+      <summary><b>Full checklist</b> <span class="hint">every requirement in your calendar, with each course</span></summary>
+      <div id="sections"></div>
+    </details>
+    <div class="panel" id="mycourses"></div>
+    <details class="panel adjust">
       <summary>Adjust the check</summary>
       <div class="grid2">
         <label>Major subject(s) used for "in / outside the major" rules
           <input id="major" placeholder="e.g. MATH">
           <small>Guessed from your program. Change it if it's wrong.</small>
         </label>
-        <label id="streamwrap" class="hidden">Stream / option
-          <select id="stream"></select>
-        </label>
       </div>
     </details>
   </section>
 
-  <section class="card hidden" id="finder">
+  <section class="panel hidden" id="finder">
     <h2>Suggested next courses for: <span id="findertitle"></span></h2>
     <div class="row">
       <input id="topic" placeholder="Filter by topic, e.g. psychology, film, data, ethics">
@@ -104,7 +115,7 @@
     <div id="courselist"></div>
   </section>
 
-  <section class="card hidden" id="countcheck">
+  <section class="panel hidden" id="countcheck">
     <h2>Does this course count?</h2>
     <div class="row">
       <input id="codeinput" placeholder="e.g. AP/HIST 3500 or PSYC 1010">
@@ -113,7 +124,7 @@
     <div id="countout"></div>
   </section>
 
-  <section class="card hidden" id="chat">
+  <section class="panel hidden" id="chat">
     <h2>Ask a question <span class="tag">optional AI</span></h2>
     <p class="hint">The assistant can only answer through the checks above (your checklist, the course finder, the course check and a
       search of your calendar year), so it can't invent requirements. It needs your own Anthropic API key, which is
@@ -129,25 +140,28 @@
     </div>
   </section>
 
-  <section class="card hidden" id="advisor">
+  <section class="panel hidden" id="advisor">
     <h2>Take this to your advisor</h2>
     <p class="hint">A short summary of what looks open and which rules need a human answer. Copy it into an email or bring it to your appointment.</p>
     <textarea id="summarytext" rows="10" readonly></textarea>
     <button id="copy">Copy</button>
   </section>
 
-  <section class="card" id="about">
+  <section class="panel" id="about">
     <h2>How it works</h2>
-    <p>Program rules and courses come from York's public calendar data (one version per calendar year). A rules engine,
-      not the AI, decides whether each requirement is met. Free-text rules (electives, "outside the major", breadth) are
-      read by an interpreter; anything it doesn't understand is marked <em>ask an advisor</em> instead of guessed.
-      Which term a course runs in isn't shown: York's course timetable site blocks automated access, so check it before enrolling.</p>
+    <p>Program rules and courses come from York's public Academic Calendar (one version per year, 2022–23 to 2026–27; York's online
+      calendar starts in 2022–23). A rules engine, not the AI, decides whether each requirement is met. Cross-listed courses and
+      course credit exclusions count as equivalents, and are marked so you can confirm them. Free-text rules (electives,
+      breadth) are read by an interpreter; anything it can't read is marked <em>ask an advisor</em> instead of guessed.
+      Term offerings and instructors aren't shown here because York's timetable site blocks automated access, so each course
+      links to its York timetable page and to Rate My Professors instead.</p>
     <p id="coverage"></p>
-    <p><a href="https://github.com/Lrk777/york-degree-agent">Source code and method</a></p>
+    <p><a href="https://github.com/Lrk777/york-degree-agent">Source code, method and test results</a></p>
   </section>
 </main>
-<footer class="wrap foot">Built by a York student. Unofficial; may be wrong. Data: York University public Academic Calendar.</footer>
+<footer class="foot"><div class="wrap">Built by a York student. Unofficial; may be wrong. Data: York University public Academic Calendar. Not affiliated with York University.</div></footer>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
+<script src="ocr.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
