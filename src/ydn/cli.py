@@ -50,6 +50,10 @@ def main(argv=None):
     e.add_argument("--db", default="data/york.db")
     e.add_argument("--out", default="site/data")
     e.add_argument("--ay", default="2026")
+    st = sub.add_parser("stage", help="write warehouse staging CSVs (then db/load.sh loads them into Postgres)")
+    st.add_argument("--db", default="data/york.db")
+    st.add_argument("--out", default="data/staging")
+    st.add_argument("--years", nargs="*")
     m = sub.add_parser("merge")
     m.add_argument("--into", required=True)
     m.add_argument("parts", nargs="+")
@@ -68,6 +72,10 @@ def main(argv=None):
         return
 
     con = connect(a.db)
+    if a.cmd == "stage":
+        from .warehouse import stage
+        print(json.dumps(stage(con, Path(a.out), ROOT / "rules", a.years or None)))
+        return
     if a.cmd == "sync":
         client = KualiClient(cache_dir=ROOT / "data/raw/kuali", min_interval=a.interval)
         ids = sync_catalogs(client, con)
