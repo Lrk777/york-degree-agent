@@ -1,11 +1,105 @@
-name: tests
-on: [push, pull_request]
+name: ci
+# Every push and pull request: lint, unit tests, database + API integration tests against a real Postgres,
+# the API image build, and (on pull requests and main) a 500-user load test with a performance budget.
+on:
+  push:
+  pull_request:
+concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
+permissions: {contents: read}
+env: {PYTHONPATH: "src:backend"}
+
 jobs:
-  test:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
+      - run: pip install ruff==0.8.4
+      - name: Ruff (syntax errors, undefined names)
+        run: ruff check --select E9,F63,F7,F82 src backend tests tools
+      - name: Shell scripts
+        run: bash -n db/migrate.sh db/load.sh
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
       - run: pip install -r requirements.txt
-      - run: pytest -q
+      - run: pytest -q tests
+
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_DB: ydn, POSTGRES_USER: ydn, POSTGRES_PASSWORD: ydn}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ydn -d ydn" --health-interval 2s --health-timeout 2s --health-retries 30
+    env: {DATABASE_URL: "postgresql://ydn:ydn@localhost:5432/ydn"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt -r backend/requirements.txt httpx
+      - name: Migrations apply cleanly, twice
+        run: bash db/migrate.sh && bash db/migrate.sh
+      - name: Load the fixture calendar (twice, the load must be idempotent)
+        run: |
+          python tests/fixtures/store_builder.py /tmp/store.db
+          python -m ydn.cli stage --db /tmp/store.db --out /tmp/staging
+          bash db/load.sh /tmp/staging ci && bash db/load.sh /tmp/staging ci
+          psql "$DATABASE_URL" -c "SELECT year_code, check_name, severity, passed FROM api.latest_dq ORDER BY 1, 2"
+      - name: Warehouse + service tests
+        run: pytest -q tests/test_warehouse.py tests/test_service.py
+      - name: API contract tests
+        run: pytest -q backend/tests
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API image
+        run: docker build -f backend/Dockerfile -t ydn-api:${{ github.sha }} .
+      - name: The image's code imports cleanly
+        run: |
+          docker run --rm -e DATABASE_URL=postgresql://nobody@127.0.0.1:1/x ydn-api:${{ github.sha }} \
+            python -c "import app.main, ydn.webapi; print('imports ok')"
+
+  load-test:
+    needs: [integration]
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_DB: ydn, POSTGRES_USER: ydn, POSTGRES_PASSWORD: ydn}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ydn -d ydn" --health-interval 2s --health-timeout 2s --health-retries 30
+    env: {DATABASE_URL: "postgresql://ydn:ydn@localhost:5432/ydn", PRELOAD_YEARS: "FW25/26"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt -r backend/requirements.txt locust==2.32.5
+      - run: |
+          bash db/migrate.sh
+          python tests/fixtures/store_builder.py /tmp/store.db
+          python -m ydn.cli stage --db /tmp/store.db --out /tmp/staging
+          bash db/load.sh /tmp/staging load-test
+      - name: Start the API (4 worker processes)
+        run: |
+          gunicorn app.main:app -k uvicorn.workers.UvicornWorker -w 4 -b 127.0.0.1:8080 --daemon --log-file /tmp/api.log
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8080/ready && break; sleep 1; done
+      - name: 500 simultaneous students for 90 s
+        run: |
+          locust -f tests/load/locustfile.py --host http://127.0.0.1:8080 --headless -u 500 -r 50 -t 90s \
+                 --csv load --only-summary
+          python tests/load/check_budget.py load_stats.csv --p95-ms 800 --max-fail-pct 1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: load-test-report, path: "load_*.csv"}
