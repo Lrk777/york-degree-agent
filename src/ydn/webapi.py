@@ -92,6 +92,11 @@ def _view(r: Result, attempts, cat, depth: int, section: str, header: str, used_
             v["chosen"] = [c.node.label for c in r.children if c.status != "not_chosen" and c.node.label]
         return v
     title = label or header or FRIENDLY.get(n.kind, "Requirement")
+    if n.kind == "bucket" and S.get("agent_auditor") is not None:
+        spec, why = S["agent_auditor"].resolve_bucket(n)
+        name = spec.short if spec else ("Covered by your other program" if why == "covered" else "")
+        if name and title in ("Credits", section):
+            title = name
     v.update(title=title, message=r.message, credits=n.credits,
              used=[{"course": a.code.full, "credits": a.credits, "grade": a.grade or "IP", "status": a.status}
                    for a in r.used])
@@ -140,6 +145,7 @@ def audit(pid: str, transcript: str, major_override: str = "", stream: str = "")
             if g.kind == "group" and g.mode != "all" and any(c.label == stream for c in g.children):
                 choices[g.label] = stream
     aud = Auditor(cat, S["buckets"], fac, major, choices)
+    S["agent_auditor"] = aud
     att = parse_transcript_text(transcript)
     agent = DegreeAgent(aud, tree, att, S["retriever"], p["title"], S["year"])
     S.update(agent=agent, pid=pid)
@@ -268,26 +274,29 @@ def categories() -> str:
     agent = S["agent"]
     out = []
 
-    def walk(r, section):
+    def walk(r, section, header):
         n = r.node
         if r.status == "not_chosen":
             return
+        label = n.label if n.label and n.label != n.kind else ""
         if n.kind == "group":
             if section is None:
-                section = n.label or "Requirements"
+                section, label = label or "Requirements", ""
             for c in r.children:
-                walk(c, section if section != "" else (n.label or "Requirements"))
+                walk(c, section, label or header)
             return
         if n.kind != "bucket":
             return
         spec, why = agent.auditor.resolve_bucket(n)
-        out.append({"rule_id": n.rule_id, "section": section or "", "title": n.label or "",
+        name = spec.short if spec else ("Covered by your other program" if why == "covered" else "")
+        title = label or header or name
+        out.append({"rule_id": n.rule_id, "section": section or "", "title": title, "kind_name": name,
                     "status": r.status, "need": round(r.need, 2), "credits": n.credits,
                     "counts": spec.name if spec else ("covered by your other program" if why == "covered" else ""),
                     "why_manual": "" if spec else why, "text": n.text[:300],
                     "used": [a.code.full for a in r.used]})
     for sec in agent.result.children:
-        walk(sec, None)
+        walk(sec, None, "")
     return json.dumps(out)
 
 
