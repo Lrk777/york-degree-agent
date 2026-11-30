@@ -25,6 +25,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Callable, Iterable, Optional
 
+from . import reference as _ref
 from .codes import CourseCode
 
 PASS_GRADES = {"A+", "A", "B+", "B", "C+", "C", "D+", "D", "P", "TR", "CR"}
@@ -50,8 +51,12 @@ _OCR_GRADE = {"BR": "B+", "CG": "C+", "€": "C", "G": "C", "(": "C", "©": "C",
 _RISKY = {"AT", "PASS", "W", "E", "P", "C", "A", "D", "F", "CR", "TC"}
 _IP_WORDS = re.compile(r"\bIN[\s-]*PROGRESS\b|\bNOT\s+(?:YET\s+)?GRADED\b|\bNO\s+GRADE(?:\s+YET)?\b|\bGRADE\s+PENDING\b")
 
-_STATUS_OF = {**{g: "passed" for g in PASS_GRADES}, "E": "failed", "F": "failed", "IP": "in_progress",
-              "W": "withdrawn", "NCR": "no_credit", "NGR": "no_grade", "AUD": "audit", "": "in_progress"}
+def _status_of(grade: str) -> str:
+    """What a grade means for the degree check: passed / failed / in_progress / withdrawn / no_credit / ...
+    The mapping is York's grading scheme, kept as data in rules/lists.yaml (grade_status)."""
+    if not grade or grade == "IP":
+        return "in_progress"
+    return _ref.as_map("grade_status").get(grade, "in_progress")
 
 _STOP = {"FALL", "FW", "SU", "WI", "WIN", "SUM", "YEAR", "TERM", "PRIOR", "NOTE", "AND", "OR", "THE", "OF", "TO",
          "IN", "AT", "ON", "BY", "FOR", "CR", "NCR", "GPA", "LEVEL", "PAGE", "DATE", "YORK", "FROM", "SINCE", "UNTIL",
@@ -83,6 +88,11 @@ class Attempt:
     @property
     def counts(self) -> bool:
         return self.status in ("passed", "in_progress")
+
+    @property
+    def source(self) -> str:
+        """'transfer' for transfer credit / advanced standing, else 'york'."""
+        return "transfer" if self.grade == "TR" or self.term == "Transfer credit" else "york"
 
 
 def redact(text: str) -> str:
@@ -458,7 +468,7 @@ def parse_transcript_text(text: str, known_subjects: Optional[Iterable[str]] = N
                 credits = (credit_lookup(code) if credit_lookup else None) or 3.0
             code = CourseCode(code.subj, code.num, code.fac, credits)
             seq += 1
-            found.append(Attempt(code, float(credits), grade, _STATUS_OF.get(grade, "in_progress"), row_term, pf,
+            found.append(Attempt(code, float(credits), grade, _status_of(grade), row_term, pf,
                                  grade_missing=not gfound, credits_guessed=guessed,
                                  line=re.sub(r"\s+", " ", lines[i]).strip()[:180], order=row_order + seq * 1e-6))
     return _dedupe(found)
