@@ -90,15 +90,28 @@ class Auditor:
             return c
         return Course(a.code, "", parse_description(""))   # retired/unknown course: subject-level checks only
 
-    @staticmethod
-    def _matches(a: Attempt, codes: list[CourseCode]) -> bool:
-        return any(a.code.same_course(c) for c in codes)
+    def _matches(self, a: Attempt, codes: list[CourseCode]) -> bool:
+        """The attempt is one of these courses, or a course the calendar makes equivalent to one of them
+        (cross-listed, or a course credit exclusion)."""
+        if any(a.code.same_course(c) for c in codes):
+            return True
+        return any(a.code.key in self.catalog.equivalents(c) for c in codes)
+
+    def match_kind(self, a: Attempt, c: CourseCode) -> str:
+        """'' (same course), 'same' (cross-listed), 'exclusion' (credit exclusion) or None."""
+        if a.code.same_course(c):
+            return ""
+        return self.catalog.equivalents(c).get(a.code.key)
 
     # ------------------------------------------------------------ choice groups
     def _choose(self, node: Node, pool: list[Attempt]) -> list[Node]:
         if node.mode == "all":
             return node.children
         n = int(node.mode)
+        chosen = set(self.choices.get("__options__", []))
+        named = [c for c in node.children if c.label and c.label in chosen]
+        if named:
+            return named[:n]
         wanted = self.choices.get(node.label) or self.choices.get(node.children[0].label if node.children else "")
         if wanted:
             picked = [c for c in node.children if c.label == wanted]
@@ -162,7 +175,7 @@ class Auditor:
             return
         if n.kind == "all_of":
             got = self._take(pool, used_ids, lambda a: self._matches(a, n.courses), 1e9)
-            missing = [c.full for c in n.courses if not any(a.code.same_course(c) for a in got)]
+            missing = [c.full for c in n.courses if not any(self.match_kind(a, c) is not None for a in got)]
             r.used = got
             r.need = sum((c.credits or 3.0) for c in n.courses if c.full in missing)
             r.status = _status(got, missing_any=bool(missing))

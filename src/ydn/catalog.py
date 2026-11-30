@@ -47,6 +47,24 @@ class Catalog:
             name = m.group(1).lower().replace("&", "and")
             self.subject_names.setdefault(name, set()).add(subj_full)
 
+    def equivalents(self, code: CourseCode) -> dict[str, str]:
+        """Courses York treats as the same or interchangeable with this one, from the calendar:
+        cross-listed courses ('same') and course credit exclusions ('exclusion'), in both directions.
+        Returns {course key: kind}."""
+        if not hasattr(self, "_equiv"):
+            eq: dict[str, dict[str, str]] = {}
+            for c in self.courses:
+                for x in c.desc.crosslisted:
+                    if x.key != c.code.key:
+                        eq.setdefault(c.code.key, {})[x.key] = "same"
+                        eq.setdefault(x.key, {})[c.code.key] = "same"
+                for x in c.desc.exclusions:
+                    if x.key != c.code.key:
+                        eq.setdefault(c.code.key, {}).setdefault(x.key, "exclusion")
+                        eq.setdefault(x.key, {}).setdefault(c.code.key, "exclusion")
+            self._equiv = eq
+        return self._equiv.get(code.key, {})
+
     def get(self, code: CourseCode) -> Optional[Course]:
         if code.fac and code.full in self._by_full:
             return self._by_full[code.full]
