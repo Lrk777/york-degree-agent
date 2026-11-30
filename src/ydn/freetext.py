@@ -22,38 +22,16 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
+from . import reference as _ref
+
 LEVELS = (1000, 2000, 3000, 4000)
 
-# Science disciplines as listed in the calendar ("computer science, kinesiology and
-# health science, psychology, biology, biochemistry, biophysics, chemistry, environmental
-# biology, earth and atmospheric science, geography, physics and astronomy, science and
-# technology studies"). Faculty-qualified codes.
-SCIENCE_SUBJECTS = {"LE/EECS", "HH/KINE", "HH/PSYC", "SC/BIOL", "SC/BCHM", "SC/BPHS", "SC/CHEM", "SC/ENVB",
-                    "LE/ESSE", "SC/GEOG", "SC/PHYS", "SC/STS", "SC/MATH", "SC/NRSC"}
-
-# ---------------------------------------------------------------- general education
-# York's general-education categories are course rubrics: humanities = HUMA, social science = SOSC,
-# natural science = NATS, modes of reasoning = MODR (LA&PS, Science BA and Glendon checklists).
-GEN_ED_CATEGORIES = {"humanities": "HUMA", "social science": "SOSC", "natural science": "NATS",
-                     "modes of reasoning": "MODR"}
+# The lists these rules need (science disciplines, general-education categories and approved courses,
+# foundational-science lab courses, remedial math, aliases) are data, not code: see rules/lists.yaml and
+# ydn/reference.py. They are read at call time, so a list change never needs a code change.
 # LA&PS also approves some non-rubric courses; their calendar description says so,
 # e.g. "This is an approved LA&PS General Education course: Humanities".
 _LAPS_TAG = re.compile(r"approved LA&PS General Education course:?\s*(humanities|social science)?", re.I)
-# Faculty of Health courses approved as substitutes for social science general education
-# (https://www.yorku.ca/health/general-education-approvedhhcourses/, checked 2026-11-29).
-HH_GEN_ED = {"HH/GH 1010", "HH/GH 1011", "HH/HLST 1010", "HH/HLST 1011", "HH/IHST 1020", "HH/IPH 1000",
-             "HH/IPH 1100", "HH/KINE 1000", "HH/KINE 1020"}
-# Faculty of Science "foundational science": 1000-level courses with laboratories in biology, chemistry,
-# physics (Faculty of Science / Lassonde BSc degree checklists 2023-24 and 2024-25, checked 2026-11-29).
-FOUNDATIONAL_SCIENCE = {"SC/BIOL 1000", "SC/BIOL 1001", "SC/CHEM 1000", "SC/CHEM 1001", "SC/CHEM 1100",
-                        "SC/PHYS 1010", "SC/PHYS 1011", "SC/PHYS 1012", "SC/PHYS 1410", "SC/PHYS 1411",
-                        "SC/PHYS 1412", "SC/PHYS 1420", "SC/PHYS 1421", "SC/PHYS 1422", "SC/PHYS 1800",
-                        "SC/PHYS 1801", "LE/ESSE 1012"}
-_LAB_AREAS = {"biology": "BIOL", "chemistry": "CHEM", "physics": "PHYS"}
-# "excluding remedial courses" (Faculty of Science and Glendon BSc general education)
-REMEDIAL_MATH = {"SC/MATH 1510", "SC/MATH 1515", "SC/MATH 1520", "GL/MATH 1670"}
-# Plain-English discipline names the calendar uses that aren't York subject names
-ALIASES = {"computer science": {"LE/EECS"}, "mathematics": {"SC/MATH", "GL/MATH"}}
 
 _NEEDS_LIST = [
     (r"general education", "the Faculty's approved general-education course list"),
@@ -130,7 +108,7 @@ class Rule:
         elif self.major:
             name = "Courses in the major"
         elif self.subjects:
-            alias = [k for k, v in ALIASES.items() if self.subjects <= v]
+            alias = [k for k, v in _ref.as_multimap("subject_aliases").items() if self.subjects <= v]
             name = alias[0].capitalize() if alias else ", ".join(sorted(self.subjects)) + " courses"
         elif self.any:
             name = "Electives"
@@ -146,7 +124,7 @@ class Rule:
             parts.append(self.label)
         elif self.gen_ed:
             parts.append("general education: " + " / ".join(
-                f"{c} ({GEN_ED_CATEGORIES[c]})" for c in sorted(self.gen_ed)))
+                f"{c} ({_ref.as_map('gen_ed_categories')[c]})" for c in sorted(self.gen_ed)))
         elif self.courses:
             parts.append(f"one of {len(self.courses)} listed courses")
         if self.any:
@@ -182,7 +160,7 @@ class Rule:
             if code.fac == "GS":
                 return False, "graduate course"
             if code.subj in self.subjects:
-                cat = [c for c in self.gen_ed if GEN_ED_CATEGORIES[c] == code.subj]
+                cat = [c for c in self.gen_ed if _ref.as_map("gen_ed_categories")[c] == code.subj]
                 return True, f"{subj_full} is {cat[0] if cat else 'a'} general education"
             if code.full in self.courses:
                 return True, f"{code.full} is an approved substitute"
@@ -198,7 +176,7 @@ class Rule:
         if self.outside_major and in_major:
             return False, f"{code.subj} is your major"
         if self.science_outside_major:
-            if subj_full not in SCIENCE_SUBJECTS or in_major:
+            if subj_full not in _ref.as_set("science_subjects") or in_major:
                 return False, "not a science discipline outside your major"
             return True, f"{subj_full} is a science discipline outside your major"
         if self.major:
@@ -250,7 +228,7 @@ def _gen_ed_rule(t: str, ctx: str) -> Optional[Rule]:
     if t.count(";") >= 3:               # a long list of disciplines (engineering complementary studies), not categories
         return None
     t = re.sub(r"not listed as (?:either )?satisfying[^.;]*", " ", t)
-    cats = {c for c in GEN_ED_CATEGORIES if re.search(rf"\b{c}s?\b", t)}
+    cats = {c for c in _ref.as_map("gen_ed_categories") if re.search(rf"\b{c}s?\b", t)}
     hh = "faculty of health general education" in t
     if not cats and not hh:
         return None
@@ -263,9 +241,9 @@ def _gen_ed_rule(t: str, ctx: str) -> Optional[Rule]:
         cats = {"humanities", "social science"}
         r.note = "The Faculty of Health asks for 6 credits of humanities and 6 of social science; this line doesn't say which, so either counts here."
     r.gen_ed = cats
-    r.subjects = {GEN_ED_CATEGORIES[c] for c in cats}
+    r.subjects = {_ref.as_map("gen_ed_categories")[c] for c in cats}
     if "social science" in cats and (hh or "health" in ctx):
-        r.courses |= HH_GEN_ED
+        r.courses |= _ref.as_set("hh_gen_ed")
     r.levels = _levels(t)
     if r.levels is None:
         lv = re.findall(r"\b(\d)000-level\b", t)        # "any other 1000-level social sciences ... course"
@@ -280,12 +258,12 @@ def _gen_ed_rule(t: str, ctx: str) -> Optional[Rule]:
 def _lab_rule(t: str) -> Optional[Rule]:
     if not re.search(r"laborator", t) or not re.search(r"1000", t):
         return None
-    areas = {code for name, code in _LAB_AREAS.items() if name in t} or set(_LAB_AREAS.values())
+    areas = {code for name, code in _ref.as_map("lab_areas").items() if name in t} or set(_ref.as_map("lab_areas").values())
     r = Rule()
-    r.courses = {c for c in FOUNDATIONAL_SCIENCE if c.split("/")[1].split()[0] in areas
+    r.courses = {c for c in _ref.as_set("foundational_science") if c.split("/")[1].split()[0] in areas
                  or (c == "LE/ESSE 1012" and "PHYS" in areas and len(areas) == 3)}
     r.label = "Foundational science (1000-level " + "/".join(
-        n for n, c in _LAB_AREAS.items() if c in areas) + " courses with labs)"
+        n for n, c in _ref.as_map("lab_areas").items() if c in areas) + " courses with labs)"
     r.note = "SC/BIOL 1500, SC/CHEM 1500 and SC/PHYS 1510 don't count."
     return r
 
@@ -332,7 +310,7 @@ def interpret(text: str, section: str = "", group: str = "", subject_names: Opti
     t = re.sub(r"required science credits outside the major can be selected from[^.]*(?:\.|$)", " ", t)
     work, sub_notes = _strip_subclauses(t)
     if re.search(r"excluding remedial courses", work):
-        r.exclude_courses |= REMEDIAL_MATH
+        r.exclude_courses |= _ref.as_set("remedial_math")
         work = re.sub(r",?\s*excluding remedial courses", " ", work)
     m2 = re.search(r",?\s*not including ((?:[a-z]{2}/[a-z]{2,4} \d{4}(?: \d\.\d\d)?(?:\s*(?:,|and|or)\s*)?)+)", work)
     if m2:
@@ -397,7 +375,7 @@ def interpret(text: str, section: str = "", group: str = "", subject_names: Opti
     for code in list(r.subjects):
         if "/" not in code:
             work = re.sub(rf"\b{code.lower()}\b", " ", work)
-    names = {**ALIASES, **subject_names}
+    names = {**_ref.as_multimap("subject_aliases"), **subject_names}
     for name in sorted(names, key=len, reverse=True):
         if len(name) < 4:
             continue
