@@ -1,0 +1,62 @@
+# Reference lists the degree rules depend on. This file is the source of truth: it is reviewed like code
+# (pull request + CODEOWNERS), loaded into Postgres (rules.rule_list / rules.rule_list_item) by the
+# pipeline, and served to the engine from there. Changing a list never needs a code change.
+#
+# kind: set      -> items is a list of values
+# kind: mapping  -> items maps one key to one value
+# kind: multimap -> items maps one key to a list of values
+lists:
+  science_subjects:
+    kind: set
+    description: Science disciplines, as named in the calendar's "science disciplines" wording (faculty-qualified subjects).
+    source: York Academic Calendar, Faculty of Science degree requirements
+    checked: 2026-11-26
+    items: [LE/EECS, HH/KINE, HH/PSYC, SC/BIOL, SC/BCHM, SC/BPHS, SC/CHEM, SC/ENVB, LE/ESSE, SC/GEOG, SC/PHYS,
+            SC/STS, SC/MATH, SC/NRSC]
+  gen_ed_categories:
+    kind: mapping
+    description: General-education categories and the course rubric that carries each one.
+    source: LA&PS, Faculty of Science BA and Glendon degree checklists
+    checked: 2026-11-29
+    items: {humanities: HUMA, social science: SOSC, natural science: NATS, modes of reasoning: MODR}
+  hh_gen_ed:
+    kind: set
+    description: Faculty of Health courses approved as substitutes for social-science general education.
+    source: https://www.yorku.ca/health/general-education-approvedhhcourses/
+    checked: 2026-11-29
+    items: [HH/GH 1010, HH/GH 1011, HH/HLST 1010, HH/HLST 1011, HH/IHST 1020, HH/IPH 1000, HH/IPH 1100,
+            HH/KINE 1000, HH/KINE 1020]
+  foundational_science:
+    kind: set
+    description: 1000-level biology, chemistry and physics courses with laboratories ("foundational science").
+    source: Faculty of Science and Lassonde BSc degree checklists 2023-24 and 2024-25
+    checked: 2026-11-29
+    items: [SC/BIOL 1000, SC/BIOL 1001, SC/CHEM 1000, SC/CHEM 1001, SC/CHEM 1100, SC/PHYS 1010, SC/PHYS 1011,
+            SC/PHYS 1012, SC/PHYS 1410, SC/PHYS 1411, SC/PHYS 1412, SC/PHYS 1420, SC/PHYS 1421, SC/PHYS 1422,
+            SC/PHYS 1800, SC/PHYS 1801, LE/ESSE 1012]
+  lab_areas:
+    kind: mapping
+    description: Words the calendar uses for laboratory science areas, and their subject codes.
+    source: Faculty of Science degree requirements wording
+    checked: 2026-11-29
+    items: {biology: BIOL, chemistry: CHEM, physics: PHYS}
+  remedial_math:
+    kind: set
+    description: Remedial mathematics courses excluded by "excluding remedial courses".
+    source: Faculty of Science and Glendon BSc general-education requirements
+    checked: 2026-11-29
+    items: [SC/MATH 1510, SC/MATH 1515, SC/MATH 1520, GL/MATH 1670]
+  subject_aliases:
+    kind: multimap
+    description: Plain-English discipline names in rule wording that aren't York subject names.
+    source: York Academic Calendar wording
+    checked: 2026-11-29
+    items: {computer science: [LE/EECS], mathematics: [SC/MATH, GL/MATH]}
+  grade_status:
+    kind: mapping
+    description: What each grade on a York grade report means for a degree check (the letter itself is never shown).
+    source: York Senate grading scheme (undergraduate)
+    checked: 2026-11-30
+    items: {A+: passed, A: passed, B+: passed, B: passed, C+: passed, C: passed, D+: passed, D: passed, P: passed,
+            TR: passed, CR: passed, E: failed, F: failed, IP: in_progress, W: withdrawn, NCR: no_credit,
+            NGR: no_grade, AUD: audit}
