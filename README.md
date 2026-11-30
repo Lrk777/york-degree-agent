@@ -2,8 +2,15 @@
 
 **Live:** https://lrk777.github.io/york-degree-agent/ (published by GitHub Actions)
 
-Pick your entry year and program, paste the course list from your unofficial transcript, and see:
+Four steps: pick your entry year and program, choose your stream or option first (or let it suggest one
+from your courses), upload your grade report (PDF, screenshot, photo, CSV or text; several files at once),
+check what was read, and see:
 
+- **done vs still to do**: green for requirements and courses done, red for what's left, with the exact courses
+  to take and links to each course's Fall/Winter and Summer timetable page (sections and instructors) and to
+  Rate My Professors for York
+- **equivalent courses**: a cross-listed course or a course credit exclusion fills the requirement, marked so you
+  can confirm it (e.g. EECS 1028 for MATH 1019)
 - **where you stand**: every requirement marked done, in progress, still needed, or *ask an advisor*
 - **which courses count**: for each open requirement, real courses from any faculty or subject code, why
   each one counts, whether you meet the prerequisites, and whether it also
@@ -37,6 +44,8 @@ York Courses Website (2026–27 term offerings)                                 
 |---|---|
 | `kuali.py`, `pipeline.py` | Public calendar API client: 1 request/s, retries with backoff, disk cache, re-fetches a course only when its version id changes; idempotent SQLite upserts; a missing course is logged, not fatal |
 | `offerings.py` | Term offerings from the York Courses Website's stateless per-course URL; polite, cached, sharded |
+| `transcript.py` | Reads a course list in any layout: finds every course code, then the credits, grade and session around it. York's grade report (section letter after the credits, `F NCR`, blank grade = in progress), session headings, wrapped titles, CSV with any column order, transfer credit (`1XXX`), OCR slips (`MATH 1O13`, `At` → A+, `3,0`, `APIHIST`). Repeats: the latest attempt counts; W/NCR never replace a real attempt |
+| `web/ocr.js` | In the browser: text PDFs read with pdf.js; scanned PDFs and screenshots cleaned (dark mode, table borders erased, upscaled) and read with Tesseract.js |
 | `codes.py` | One key for `SC/MATH2030 Cr=3.00 EN`, `SC/MATH 2030 3.00`, `SC MATH 2030`, `MATH 2030` |
 | `reqparse.py`, `tree.py` | Program requirement HTML → rule tree (`all_of`, `credits_from`, free-text `bucket`, `upper_level`, `total`, `note`) |
 | `freetext.py` | Interprets free-text rules ("additional credits at the 3000 or 4000 level in anthropology", "outside the major", "non-MATH credits", "free electives", "science disciplines outside the major") into course filters, using the section, the program's major subject and York's 229 subject names. Unknown wording or lists we don't have (approved general-education lists, language groups) → *ask an advisor*, never a guess |
@@ -46,6 +55,19 @@ York Courses Website (2026–27 term offerings)                                 
 | `retrieval.py` | Pure-Python TF-IDF search scoped to the student's calendar year |
 | `agent.py`, `webapi.py` | Tool-using assistant (4 tools) and the JSON API the page calls |
 | `export.py` | Per-year JSON for the page, plus a **coverage report**: share of all program rules the engine can check |
+
+## Transcript reader: how it was tested
+
+No real transcripts are in this repo. `tests/transcript_gen.py` makes synthetic students (retakes, withdrawals,
+NCR, summer, transfer credit, in-progress) in 12 layouts, with an answer key, then `tools/eval_reader.py` and
+`tools/eval_ocr.py` score the reader.
+
+| Input | Rows checked | Courses found | Wrong extras | Grade right |
+|---|---|---|---|---|
+| Text and CSV, 12 layouts, clean and noisy (960 transcripts) | 21,052 | 100% | 0 | 100% |
+| Screenshots rendered and OCR'd (24 images: web table, York-style bordered table, dark mode, 1x and retina) | 554 | 99.3% | 0 | 99.3% |
+
+The `Check what we read` table lets the student fix anything before the check runs.
 
 ## Privacy
 
@@ -60,10 +82,13 @@ Anthropic, using the student's own key. Tests use made-up students.
 - Minors and double majors: the second program isn't combined yet.
 - Prerequisites with non-course conditions ("24 credits completed", "permission of the instructor") are
   shown for a human check.
-- Transfer credits, petitions and residency rules aren't modelled.
-- Term offerings (which courses run in Fall/Winter 2026-27) aren't shown. York's Courses Website sits behind
-  bot protection, and the pipeline doesn't try to get around it, so the scraper is off by default and every
-  course shows "Offering not checked". Check the timetable before enrolling.
+- Transfer credit is read (including generic credit like `ECON 1XXX`), but petitions and residency rules
+  aren't modelled.
+- Term offerings and instructors aren't shown in the page. York's Courses Website sits behind bot protection,
+  and the pipeline doesn't try to get around it, so each course links to its York timetable page (Fall/Winter
+  and Summer) and to Rate My Professors instead.
+- Calendars: York's online calendar starts with 2022-23, so earlier entry years aren't available. Some
+  programs (e.g. Data Science BSc) start later than 2022-23.
 
 ## Run locally
 
