@@ -2,11 +2,13 @@
 the transcript only ever exists in the student's own browser tab."""
 from __future__ import annotations
 
+import contextvars
 import json
 
 from .agent import SYSTEM, TOOLS, DegreeAgent
 from .audit import Auditor, Result, infer_major_subjects
 from .catalog import BucketLibrary, Catalog
+from . import reference
 from .codes import parse_code
 from .report import render
 from .retrieval import Chunk, Retriever, chunks_from_rules
@@ -14,7 +16,42 @@ from .suggest import _blocked, _root, open_requirements, prereq_status
 from .transcript import parse_transcript_text, redact
 from .tree import Node
 
-S: dict = {}
+class _State:
+    """Engine state for the current context. In the browser there is one context, so this behaves like a plain
+    dict. In the API every request runs in its own context with a shallow copy of the year's state, so
+    concurrent requests never see each other's courses (use_state / build_state)."""
+
+    def _d(self) -> dict:
+        try:
+            return _CTX.get()
+        except LookupError:
+            d: dict = {}
+            _CTX.set(d)
+            return d
+
+    def __getitem__(self, k):
+        return self._d()[k]
+
+    def __setitem__(self, k, v):
+        self._d()[k] = v
+
+    def __contains__(self, k):
+        return k in self._d()
+
+    def get(self, k, default=None):
+        return self._d().get(k, default)
+
+    def update(self, *a, **kw):
+        self._d().update(*a, **kw)
+
+
+_CTX: contextvars.ContextVar = contextvars.ContextVar("ydn_state")
+S = _State()
+
+
+def use_state(state: dict):
+    """Make `state` the engine state for the current context (returns a token for _CTX.reset)."""
+    return _CTX.set(state)
 
 FRIENDLY = {"all_of": "Required courses", "credits_from": "Choose from a list", "bucket": "Credits",
             "upper_level": "Upper-level credits (3000 level or above)", "total": "Total credits for the degree"}
@@ -34,13 +71,23 @@ class LazyRetriever:
 
 
 def load_year(year: str, courses_json: str, programs_json: str, rules_json: str, chunks_json: str) -> str:
+    st = build_state(year, courses_json, programs_json, rules_json, chunks_json)
+    S.update(st)
+    return json.dumps({"courses": len(st["catalog"].courses), "programs": len(st["programs"])})
+
+
+def build_state(year: str, courses_json: str, programs_json: str, rules_json: str, chunks_json: str) -> dict:
+    """The read-only engine state for one calendar year (catalog, programs, rules, search index)."""
     rules = json.loads(rules_json)
-    S.update(year=year, catalog=Catalog.from_export(year, json.loads(courses_json)),
+    if rules.get("lists"):
+        reference.configure(rules["lists"])
+    st: dict = {}
+    st.update(year=year, catalog=Catalog.from_export(year, json.loads(courses_json)),
              programs=json.loads(programs_json), buckets=BucketLibrary.from_dict(rules))
     chunks = [Chunk(c["text"], year, c["source"], c["section"], c.get("url", ""))
               for c in json.loads(chunks_json or "[]")]
-    S["retriever"] = LazyRetriever(chunks + chunks_from_rules(rules))
-    return json.dumps({"courses": len(S["catalog"].courses), "programs": len(S["programs"])})
+    st["retriever"] = LazyRetriever(chunks + chunks_from_rules(rules))
+    return st
 
 
 def read_courses(transcript: str):
@@ -71,7 +118,7 @@ def preview(transcript: str) -> str:
         out.append({"course": a.code.full, "title": c.title if c else "", "credits": a.credits,
                     "grade": a.grade or "", "status": a.status, "pass_fail": a.pass_fail, "term": a.term,
                     "grade_missing": a.grade_missing, "credits_guessed": a.credits_guessed,
-                    "in_calendar": bool(c), "line": a.line, "level": a.code.level})
+                    "in_calendar": bool(c), "line": a.line, "level": a.code.level, "source": a.source})
     return json.dumps({"redacted": redact(transcript)[:4000], "courses": out})
 
 
@@ -109,10 +156,14 @@ def options(pid: str) -> str:
 
 
 def suggest_options(pid: str, transcript: str) -> str:
+    return json.dumps(suggest_for(pid, read_courses(transcript)))
+
+
+def suggest_for(pid: str, attempts) -> list:
     """For each named option, how many of its listed courses the student has done: a suggestion, with the reason."""
     p = S["programs"][pid]
     tree = Node.from_dict(p["tree"])
-    att = [a for a in read_courses(transcript) if a.counts]
+    att = [a for a in attempts if a.counts]
     cat = S["catalog"]
     out = []
     for g, _where in _choice_groups(tree):
@@ -124,7 +175,7 @@ def suggest_options(pid: str, transcript: str) -> str:
             scores.append({"label": c.label, "done": done, "of": len(codes)})
         best = max(scores, key=lambda s: (len(s["done"]) / max(1, s["of"]), len(s["done"])))
         out.append({"options": scores, "suggested": best["label"] if best["done"] else ""})
-    return json.dumps(out)
+    return out
 
 
 # ---------------------------------------------------------------- checklist view
@@ -210,11 +261,16 @@ def _checklist(result: Result, attempts, cat):
         c = cat.get(a.code)
         courses.append({"course": a.code.full, "title": c.title if c else "", "credits": a.credits,
                         "grade": a.grade or "", "status": a.status, "pass_fail": a.pass_fail,
-                        "counted_in": used_by.get(a.code.key, []), "level": a.code.level})
+                        "counted_in": used_by.get(a.code.key, []), "level": a.code.level,
+                        "source": a.source})
     return sections, courses
 
 
 def audit(pid: str, transcript: str, major_override: str = "", stream: str = "") -> str:
+    return json.dumps(audit_attempts(pid, read_courses(transcript), major_override, stream))
+
+
+def audit_attempts(pid: str, att, major_override: str = "", stream: str = "") -> dict:
     p = S["programs"][pid]
     tree = Node.from_dict(p["tree"])
     cat = S["catalog"]
@@ -225,14 +281,13 @@ def audit(pid: str, transcript: str, major_override: str = "", stream: str = "")
     choices = {"__options__": chosen} if chosen else {}
     aud = Auditor(cat, S["buckets"], fac, major, choices)
     S["agent_auditor"] = aud
-    att = read_courses(transcript)
     agent = DegreeAgent(aud, tree, att, S["retriever"], p["title"], S["year"])
     S.update(agent=agent, pid=pid)
     streams = [[c.label for c in g.children] for g in tree.walk()
                if g.kind == "group" and g.mode != "all" and all(c.label for c in g.children) and len(g.children) > 2]
     sections, courses = _checklist(agent.result, att, cat)
     S["used_by"] = {c["course"]: c["counted_in"] for c in courses}
-    return json.dumps({"program": p["title"], "year": S["year"], "major_subjects": sorted(major),
+    return ({"program": p["title"], "year": S["year"], "major_subjects": sorted(major),
                        "streams": streams, "result": agent.result.to_dict(), "report": render(agent.result),
                        "open": agent.tool("get_progress", {})["open_requirements"],
                        "sections": sections, "courses": courses, "courses_read": len(att)})
