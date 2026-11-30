@@ -16,7 +16,7 @@ services:
     environment: {DATABASE_URL: "postgresql://ydn:ydn@db:5432/ydn"}
     command: >
       bash -c "apt-get update -qq && apt-get install -y -qq postgresql-client >/dev/null &&
-               pip install -q pyyaml beautifulsoup4 &&
+               pip install -q -r requirements.txt &&
                bash db/migrate.sh &&
                PYTHONPATH=src python tests/fixtures/store_builder.py /tmp/store.db &&
                PYTHONPATH=src python -m ydn.cli stage --db /tmp/store.db --out /tmp/staging &&
