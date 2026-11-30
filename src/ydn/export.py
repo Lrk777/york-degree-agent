@@ -13,6 +13,7 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from . import reference
 from .audit import Auditor, infer_major_subjects
 from .catalog import BucketLibrary, Catalog
 from .tree import Node
@@ -123,6 +124,9 @@ def export_all(con, out: Path, rules_path: Path, ay_offerings: str | None = None
     import yaml
     out.mkdir(parents=True, exist_ok=True)
     rules = yaml.safe_load(rules_path.read_text())
+    lists_path = rules_path.parent / "lists.yaml"
+    if lists_path.exists():                       # reference lists ride along with the rules (data, not code)
+        rules["lists"] = reference.load_default(lists_path)
     (out / "rules.json").write_text(json.dumps(rules, default=str))
     lib = BucketLibrary.from_dict(rules)
     years = [y for (y,) in con.execute("SELECT DISTINCT year FROM programs ORDER BY year").fetchall()]
