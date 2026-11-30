@@ -103,6 +103,7 @@ class Rule:
     exclude_courses: set[str] = field(default_factory=set)
     gen_ed: set[str] = field(default_factory=set)             # general-education categories ('humanities')
     covered: bool = False                                      # "deemed fulfilled by the other program"
+    label: str = ""                                            # plain name for special lists
 
     @property
     def usable(self) -> bool:
@@ -110,15 +111,44 @@ class Rule:
             or bool(self.faculties) or bool(self.exclude_subjects) or bool(self.courses)
         return self.needs is None and not self.unparsed and not self.minor and has_scope and not self.covered
 
+    def _level_text(self) -> str:
+        if not self.levels:
+            return ""
+        return "/".join(str(x) for x in sorted(self.levels)) + " level"
+
+    def short(self) -> str:
+        """A plain name for the kind of courses this rule takes ("Mathematics, 1000 level")."""
+        lv = self._level_text()
+        if self.label:
+            name = self.label
+        elif self.gen_ed:
+            name = " / ".join(c.capitalize() for c in sorted(self.gen_ed)) + " (general education)"
+        elif self.science_outside_major:
+            name = "Science outside the major"
+        elif self.outside_major:
+            name = "Courses outside the major"
+        elif self.major:
+            name = "Courses in the major"
+        elif self.subjects:
+            alias = [k for k, v in ALIASES.items() if self.subjects <= v]
+            name = alias[0].capitalize() if alias else ", ".join(sorted(self.subjects)) + " courses"
+        elif self.any:
+            name = "Electives"
+        elif self.courses:
+            name = "Listed courses"
+        else:
+            name = "Credits"
+        return f"{name}, {lv}" if lv else name
+
     def describe(self) -> str:
         parts = []
-        if self.gen_ed:
+        if self.label:
+            parts.append(self.label)
+        elif self.gen_ed:
             parts.append("general education: " + " / ".join(
                 f"{c} ({GEN_ED_CATEGORIES[c]})" for c in sorted(self.gen_ed)))
-        if self.courses and not self.gen_ed:
+        elif self.courses:
             parts.append(f"one of {len(self.courses)} listed courses")
-        if self.exclude_courses:
-            parts.append("not " + ", ".join(sorted(self.exclude_courses)))
         if self.any:
             parts.append("any course")
         if self.major:
@@ -134,7 +164,9 @@ class Rule:
         if self.exclude_subjects:
             parts.append("not " + ", ".join(sorted(self.exclude_subjects)))
         if self.levels:
-            parts.append("at the " + "/".join(str(x) for x in sorted(self.levels)) + " level")
+            parts.append("at the " + self._level_text())
+        if self.exclude_courses:
+            parts.append("not " + ", ".join(sorted(self.exclude_courses)))
         return "; ".join(parts) or "unclear"
 
     # ---------------------------------------------------------------- matching
@@ -252,7 +284,9 @@ def _lab_rule(t: str) -> Optional[Rule]:
     r = Rule()
     r.courses = {c for c in FOUNDATIONAL_SCIENCE if c.split("/")[1].split()[0] in areas
                  or (c == "LE/ESSE 1012" and "PHYS" in areas and len(areas) == 3)}
-    r.note = "Foundational science: 1000-level courses with labs. SC/BIOL 1500, SC/CHEM 1500 and SC/PHYS 1510 don't count."
+    r.label = "Foundational science (1000-level " + "/".join(
+        n for n, c in _LAB_AREAS.items() if c in areas) + " courses with labs)"
+    r.note = "SC/BIOL 1500, SC/CHEM 1500 and SC/PHYS 1510 don't count."
     return r
 
 
