@@ -43,28 +43,109 @@ def load_year(year: str, courses_json: str, programs_json: str, rules_json: str,
     return json.dumps({"courses": len(S["catalog"].courses), "programs": len(S["programs"])})
 
 
+def read_courses(transcript: str):
+    """The transcript reader with this calendar's subjects, credits and titles to check against."""
+    cat = S.get("catalog")
+    if not cat:
+        return parse_transcript_text(transcript)
+
+    def credits(code):
+        c = cat.get(code)
+        return c.credits if c and c.credits else None
+
+    def title(code):
+        c = cat.get(code)
+        return c.title if c else None
+    return parse_transcript_text(transcript, cat.subjects | _EXTRA_SUBJECTS, credits, title)
+
+
+_EXTRA_SUBJECTS = {"ENG", "ESSE", "MECH", "CIVL", "ELEC", "ITEC", "ADMS"}     # Lassonde/retired codes seen on transcripts
+
+
 def preview(transcript: str) -> str:
-    att = parse_transcript_text(transcript)
+    att = read_courses(transcript)
     cat = S.get("catalog")
     out = []
     for a in att:
         c = cat.get(a.code) if cat else None
         out.append({"course": a.code.full, "title": c.title if c else "", "credits": a.credits,
-                    "grade": a.grade or "", "status": a.status, "pass_fail": a.pass_fail})
+                    "grade": a.grade or "", "status": a.status, "pass_fail": a.pass_fail, "term": a.term,
+                    "grade_missing": a.grade_missing, "credits_guessed": a.credits_guessed,
+                    "in_calendar": bool(c), "line": a.line, "level": a.code.level})
     return json.dumps({"redacted": redact(transcript)[:4000], "courses": out})
 
 
+def _choice_groups(tree):
+    """Groups that ask the student to pick named options, with a readable name for where they sit
+    (the group's own section or label, else the nearest ancestor's)."""
+    found = []
+
+    def visit(n, names):
+        own = n.section or (n.label if n.label and n.label.lower() not in ("program", "choose") else "")
+        here = names + ([own] if own else [])
+        if n.kind == "group" and n.mode != "all" and len(n.children) >= 2 and all(c.label for c in n.children):
+            found.append((n, here[-1] if here else "Your program"))
+        for c in n.children:
+            visit(c, here)
+
+    visit(tree, [])
+    return found
+
+
+def options(pid: str) -> str:
+    """Choices the program asks the student to make (streams, options), so the page can ask first."""
+    p = S["programs"][pid]
+    tree = Node.from_dict(p["tree"])
+    cat = S["catalog"]
+    out = []
+    for g, where in _choice_groups(tree):
+        opts = []
+        for c in g.children:
+            codes = [x for n in c.walk() for x in n.courses]
+            opts.append({"label": c.label, "courses": [{"course": x.full, "title": (cat.get(x).title if cat.get(x) else "")}
+                                                       for x in codes][:12]})
+        out.append({"section": where, "title": g.label or "Choose", "choose": g.mode, "options": opts})
+    return json.dumps(out)
+
+
+def suggest_options(pid: str, transcript: str) -> str:
+    """For each named option, how many of its listed courses the student has done: a suggestion, with the reason."""
+    p = S["programs"][pid]
+    tree = Node.from_dict(p["tree"])
+    att = [a for a in read_courses(transcript) if a.counts]
+    cat = S["catalog"]
+    out = []
+    for g, _where in _choice_groups(tree):
+        scores = []
+        for c in g.children:
+            codes = [x for n in c.walk() for x in n.courses]
+            done = [x.full for x in codes
+                    if any(a.code.same_course(x) or a.code.key in cat.equivalents(x) for a in att)]
+            scores.append({"label": c.label, "done": done, "of": len(codes)})
+        best = max(scores, key=lambda s: (len(s["done"]) / max(1, s["of"]), len(s["done"])))
+        out.append({"options": scores, "suggested": best["label"] if best["done"] else ""})
+    return json.dumps(out)
+
+
 # ---------------------------------------------------------------- checklist view
-def _course_state(code, attempts):
-    """done / in_progress / missing for one required course, with the grade if taken."""
-    state, grade = "missing", ""
-    for a in attempts:
-        if a.code.same_course(code):
+def _course_state(code, attempts, used=()):
+    """(state, grade, via, kind) for one required course: done / in_progress / missing, the grade if taken,
+    and when an equivalent course filled it, which one ('same' = cross-listed, 'exclusion' = credit exclusion)."""
+    aud = S.get("agent_auditor")
+    best = ("missing", "", "", "")
+    for pool in (list(used), attempts):
+        for a in pool:
+            kind = aud.match_kind(a, code) if aud else ("" if a.code.same_course(code) else None)
+            if kind is None:
+                continue
+            via = a.code.full if kind else ""
             if a.status == "passed":
-                return "done", a.grade
-            if a.status == "in_progress":
-                state, grade = "in_progress", a.grade or "IP"
-    return state, grade
+                return "done", a.grade, via, kind
+            if a.status == "in_progress" and best[0] == "missing":
+                best = ("in_progress", a.grade or "IP", via, kind)
+        if best[0] != "missing":
+            return best
+    return best
 
 
 def _view(r: Result, attempts, cat, depth: int, section: str, header: str, used_by: dict):
@@ -103,10 +184,11 @@ def _view(r: Result, attempts, cat, depth: int, section: str, header: str, used_
     if n.kind in ("all_of", "credits_from") and n.courses:
         items = []
         for c in n.courses:
-            st, grade = _course_state(c, attempts)
+            st, grade, via, kind = _course_state(c, attempts, r.used)
             course = cat.get(c)
             items.append({"course": c.full, "title": course.title if course else "",
-                          "credits": c.credits or (course.credits if course else 3.0), "state": st, "grade": grade})
+                          "credits": c.credits or (course.credits if course else 3.0), "state": st, "grade": grade,
+                          "via": via, "via_kind": kind})
         v["items"] = items
     if n.kind == "bucket":
         v["rule_text"] = n.text[:300]
@@ -139,14 +221,11 @@ def audit(pid: str, transcript: str, major_override: str = "", stream: str = "")
     major = {m.strip().upper() for m in major_override.split(",") if m.strip()} or \
         infer_major_subjects(tree, p["code"], cat.subjects)
     fac = (p["code"] or "").split("-")[0]
-    choices = {}
-    if stream:
-        for g in tree.walk():
-            if g.kind == "group" and g.mode != "all" and any(c.label == stream for c in g.children):
-                choices[g.label] = stream
+    chosen = [x.strip() for x in stream.split("|") if x.strip()]
+    choices = {"__options__": chosen} if chosen else {}
     aud = Auditor(cat, S["buckets"], fac, major, choices)
     S["agent_auditor"] = aud
-    att = parse_transcript_text(transcript)
+    att = read_courses(transcript)
     agent = DegreeAgent(aud, tree, att, S["retriever"], p["title"], S["year"])
     S.update(agent=agent, pid=pid)
     streams = [[c.label for c in g.children] for g in tree.walk()
