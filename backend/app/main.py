@@ -109,9 +109,12 @@ def health():
 def ready():
     try:
         db.ping()
+        run = cache.run_id()
     except Exception:
         raise HTTPException(503, "database unavailable")
-    return {"status": "ready", "data_run": cache.run_id()}
+    if run is None:
+        raise HTTPException(503, "no calendar data loaded yet")
+    return {"status": "ready", "data_run": run}
 
 
 @app.get("/v1/years", tags=["reference"])

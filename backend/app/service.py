@@ -69,7 +69,10 @@ class YearCache:
             return st
 
     def run_id(self) -> int | None:
-        return self._run_id
+        """Newest published data release (refreshing if due); None if nothing has been loaded yet."""
+        with self._lock:
+            self._maybe_refresh()
+            return self._run_id
 
 
 def to_attempts(courses: list[dict]) -> list[Attempt]:
