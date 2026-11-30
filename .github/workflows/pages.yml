@@ -9,7 +9,7 @@ on:
     paths: ["src/**", "rules/**", "web/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
     inputs:
-      years: {description: 'JSON list of calendar years', default: '["FW23/24","FW24/25","FW25/26","FW26/27"]'}
+      years: {description: 'JSON list of calendar years', default: '["FW22/23","FW23/24","FW24/25","FW25/26","FW26/27"]'}
       offerings: {description: "Try 2026-27 term offerings (York Courses Website is behind bot protection, so this normally finds nothing)", type: boolean, default: false}
       quick: {description: "Quick run: only subjects that programs mention", type: boolean, default: false}
   schedule:
@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        year: ${{ fromJSON(inputs.years || '["FW23/24","FW24/25","FW25/26","FW26/27"]') }}
+        year: ${{ fromJSON(inputs.years || '["FW22/23","FW23/24","FW24/25","FW25/26","FW26/27"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
