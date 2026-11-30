@@ -425,7 +425,11 @@ function render(out) {
     const miss = (l.items || []).filter((i) => i.state === "missing");
     if (l.kind === "credits_from" && (l.items || []).length <= 3 && miss.length === l.items.length)
       return `Take ${miss.length > 1 ? "one of: " : ""}${miss.map((i) => `<b>${esc(i.course)}</b>${i.title ? ` ${esc(i.title)}` : ""}`).join(" or ")}`;
-    if (l.kind === "all_of" && miss.length) return `Still to take: ${miss.map((i) => `<b>${esc(i.course)}</b>${i.title ? ` ${esc(i.title)}` : ""}`).join(", ")}`;
+    if (l.kind === "all_of" && miss.length) {
+      const got = (l.items || []).filter((i) => i.state !== "missing");
+      return `Still to take: ${miss.map((i) => `<b>${esc(i.course)}</b>${i.title ? ` ${esc(i.title)}` : ""}`).join(", ")}` +
+        (got.length ? `<div class="where" style="margin-top:6px">Already done in this group (${got.length} of ${l.items.length}):</div><div class="chips">${got.map(chip).join("")}</div>` : "");
+    }
     if (l.need) return `<b>${l.need} more credits</b>${l.rule_text ? `: ${esc(l.rule_text)}` : ""}`;
     return esc(l.message || "");
   };
@@ -444,6 +448,7 @@ function render(out) {
     <ul>${doneReqs.map((l) => {
       const courses = (l.items || []).filter((i) => i.state !== "missing").map(chip).join("") ||
         (l.used || []).map((u) => `<span class="chip ${u.status === "passed" ? "done" : "in_progress"}">${u.status === "passed" ? "✓" : "◔"} ${esc(u.course)} <small>${esc(u.grade)}</small></span>`).join("");
+      if (!courses) return "";      // a list of options the student didn't need (another part of the rule was used)
       return `<li class="${l.status === "in_progress" ? "ip" : ""}"><div class="where">${esc(l.section)}${titleOf(l) !== l.section ? ` › ${esc(titleOf(l))}` : ""}</div><div class="chips">${courses}</div></li>`;
     }).join("")}</ul>`;
 
