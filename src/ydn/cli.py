@@ -64,7 +64,8 @@ def main(argv=None):
         for part in a.parts:
             con.execute("ATTACH DATABASE ? AS p", (part,))
             for (t,) in con.execute("SELECT name FROM p.sqlite_master WHERE type='table'").fetchall():
-                con.execute(f"INSERT OR REPLACE INTO main.{t} SELECT * FROM p.{t}")
+                cols = ", ".join(r[1] for r in con.execute(f"PRAGMA p.table_info({t})"))
+                con.execute(f"INSERT OR REPLACE INTO main.{t} ({cols}) SELECT {cols} FROM p.{t}")
             con.commit()
             con.execute("DETACH DATABASE p")
         print(json.dumps({t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
