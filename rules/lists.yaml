@@ -60,3 +60,9 @@ lists:
     items: {A+: passed, A: passed, B+: passed, B: passed, C+: passed, C: passed, D+: passed, D: passed, P: passed,
             TR: passed, CR: passed, E: failed, F: failed, IP: in_progress, W: withdrawn, NCR: no_credit,
             NGR: no_grade, AUD: audit}
+  grade_points:
+    kind: mapping
+    description: Grade points per letter grade, used only to estimate the cumulative grade point average (GPA) that graduation and continuing rules ask for. Grades without points (P, TR, W, NCR, IP) are left out of the average.
+    source: York Senate undergraduate grading scheme (9-point scale)
+    checked: 2026-12-01
+    items: {A+: 9, A: 8, B+: 7, B: 6, C+: 5, C: 4, D+: 3, D: 2, E: 1, F: 0}
