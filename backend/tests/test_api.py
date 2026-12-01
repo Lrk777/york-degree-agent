@@ -57,5 +57,27 @@ def test_validation_and_errors(client):
 def test_eligible_and_parse(client):
     r = client.post("/v1/years/FW25/26/programs/P-DS/eligible", json={**BODY, "rule_id": "General Education:A.1.1"})
     assert r.status_code == 200 and r.json()["total"] > 0
+    # raw transcripts are not accepted unless explicitly enabled (ADR 0003)
     r = client.post("/v1/years/FW25/26/transcripts/parse", json={"text": "FW23 SC MATH 1013 3.00 A"})
-    assert [c["course"] for c in r.json()["courses"]] == ["SC/MATH 1013"]
+    assert r.status_code == 404
+
+
+def test_check_returns_graduation_rules(client):
+    r = client.post("/v1/years/FW25/26/programs/P-DS/check", json=BODY)
+    checks = r.json()["degree_checks"]
+    assert any(c["id"] == "residency" for c in checks)
+    assert all(c["status"] in ("met", "in_progress", "missing", "unknown", "not_checked") for c in checks)
+
+
+def test_body_without_length_and_rate_limit(client):
+    from app import main
+    r = client.post("/v1/years/FW25/26/programs/P-DS/check", content=iter([b'{"courses": []}']),
+                    headers={"content-type": "application/json"})
+    assert r.status_code == 411
+    old = main.limiter.per_minute
+    main.limiter.per_minute, main.limiter.counts = 2, main.limiter.counts.__class__(int)
+    try:
+        codes = [client.get("/v1/years").status_code for _ in range(4)]
+    finally:
+        main.limiter.per_minute = old
+    assert codes[:2] == [200, 200] and 429 in codes[2:]
