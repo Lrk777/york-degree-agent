@@ -233,3 +233,53 @@ def test_an_equivalent_is_not_swallowed_when_the_course_itself_is_done():
         COURSES = saved
     req = _items(out, "Major Credits:A.1")
     assert [u["course"] for u in req["used"]] == ["HH/PSYC 1010", "HH/PSYC 2030"]
+
+
+# ---------------------------------------------------------------- second review on the live site (all 1,170 programs)
+def test_upper_level_readers_ignore_partial_rules():
+    from ydn.audit import _upper_level_rule
+    # real FW23/24 sentences that are not whole-degree rules
+    for s in ["Students are required to complete an additional 12 credits at the 3000-level or above to fulfill the upper-level credits.",
+              "complete a total of 24 credits, 18 of which must be at the 3000-level or higher.",
+              "Students are required to take a minimum of 6.00 credits from SOSC. However this requirement will be satisfied with "
+              "6.00 credits from the 6.00 credits in AP/COMN, SC/STS, or FA/ARTH at the 3000 level or above required for your program.",
+              "Completed at least 2 4 credits from the following types of courses: at the 3000 level or above",
+              "At least 24 credits in the teaching subject area required. 6 credits must be completed at the 3000 or 4000 level."]:
+        assert _upper_level_rule(s) is None, s
+    assert _upper_level_rule("At least 30 credits must be at the 3000 or 4000 level, with no fewer than 12 credits at the 4000 level.") == (30, 12)
+    assert _upper_level_rule("A minimum of 60 credits must be taken at the 3000 level or above, including at least 27 credits at the 4000 level.") == (60, 27)
+
+
+def test_two_column_progression_table_uses_the_overall_average():
+    from ydn.audit import _progression_table
+    fa = ("Progressive GPA Chart YEAR LEVEL CREDITS COMPLETED MAJOR GRADE POINT AVERAGE REQUIREMENT MINIMUM CUMULATIVE OVERALL "
+          "GRADE POINT AVERAGE REQUIREMENT 1 Fewer than 24 5.00 4.00 2 24 to 53 5.00 4.25 3 54 to 83 5.00 4.80 4 84 or more 5.00 5.00")
+    assert _progression_table(fa) == [(0, 23, 4.0), (24, 53, 4.25), (54, 83, 4.8), (84, 10 ** 6, 5.0)]
+
+
+def test_certificate_gpa_and_major_average_are_not_read_as_the_overall_average():
+    from ydn.audit import _overall_gpa
+    assert _overall_gpa("Except where otherwise stated, a minimum cumulative grade point average of 4.00 is required to "
+                        "satisfy certificate requirements.") is None
+    pol = dict(POLICY, graduation="Students must successfully complete (pass) at least 120 credits which meet the Faculty's "
+               "degree and program requirements with a major average of at least 7.00 (B+) and a minimum overall cumulative "
+               "grade point average of at least 7.00 (B+).")
+    out = check("FW23 HH PSYC 1010 6.00 B", pol)
+    ids = {c["id"]: c for c in out["degree_checks"]}
+    assert ids["gpa:graduation"]["title"].endswith("(7.00)")
+    assert ids["policy:graduation-major-average"]["status"] == "not_checked"
+
+
+def test_upper_level_note_in_the_major_does_not_hide_the_degree_rule():
+    import copy
+    global TREE
+    saved = TREE
+    TREE = copy.deepcopy(saved)
+    TREE["children"][1]["children"].append({"kind": "note", "label": "", "rule_id": "Major credits:A.1",
+                                            "text": "24 credits at the 3000 or 4000 level with at least 12 credits at the 4000 level."})
+    try:
+        out = check("FW25 AP SOCI 3010 6.00 B")
+    finally:
+        TREE = saved
+    upper = [c for c in out["degree_checks"] if c["id"].startswith("upper")]
+    assert len(upper) == 1 and "of 36" in upper[0]["message"]
