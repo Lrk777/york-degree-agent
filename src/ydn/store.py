@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS offerings (
   PRIMARY KEY (ay, course_full));
 CREATE TABLE IF NOT EXISTS programs (
   year TEXT NOT NULL, pid TEXT NOT NULL, code TEXT, title TEXT, faculty TEXT,
-  credential TEXT, requirements_html TEXT, rule_tree_json TEXT,
+  credential TEXT, requirements_html TEXT, rule_tree_json TEXT, policy_json TEXT,
   PRIMARY KEY (year, pid));
 CREATE TABLE IF NOT EXISTS calendar_text (
   year TEXT NOT NULL, source TEXT NOT NULL, section TEXT NOT NULL, chunk_no INTEGER NOT NULL,
@@ -37,6 +37,9 @@ def connect(path: str | Path) -> sqlite3.Connection:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path)
     con.executescript(SCHEMA)
+    # stores built before program-wide rules were kept: add the column in place (cached runs reuse old stores)
+    if "policy_json" not in {r[1] for r in con.execute("PRAGMA table_info(programs)")}:
+        con.execute("ALTER TABLE programs ADD COLUMN policy_json TEXT")
     return con
 
 
