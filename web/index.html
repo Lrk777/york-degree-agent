@@ -4,32 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Degree Navigator — unofficial degree checker for York students</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; connect-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://api.anthropic.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="description" content="Unofficial degree checker for York University students: pick your program and stream, upload your grade report (PDF, screenshot, CSV or text), and see what's done and what's left.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to the checker</a>
 <div class="utility"><div class="wrap">Unofficial student-built tool · not a York University website · always confirm with your Faculty's advising office</div></div>
 <header class="masthead">
   <div class="wrap">
-    <div class="brand">Degree Navigator</div>
+    <h1 class="brand">Degree Navigator</h1>
     <div class="tagline">Check your York degree progress from your grade report</div>
   </div>
 </header>
 <nav class="stepper" aria-label="Steps">
   <div class="wrap">
     <ol>
-      <li data-step="1" class="on"><span>1</span> Program</li>
-      <li data-step="2"><span>2</span> Stream / options</li>
-      <li data-step="3"><span>3</span> Your courses</li>
-      <li data-step="4"><span>4</span> Results</li>
+      <li data-step="1" class="on"><button type="button" aria-current="step"><span aria-hidden="true">1</span> Program</button></li>
+      <li data-step="2"><button type="button"><span aria-hidden="true">2</span> Stream / options</button></li>
+      <li data-step="3"><button type="button"><span aria-hidden="true">3</span> Your courses</button></li>
+      <li data-step="4"><button type="button"><span aria-hidden="true">4</span> Results</button></li>
     </ol>
   </div>
 </nav>
 
-<main class="wrap">
+<main class="wrap" id="main">
+  <div class="sr" aria-live="polite" id="readlive"></div>
+  <div class="sr" aria-live="polite" id="resultslive"></div>
   <div class="loading" id="loading">
-    <div class="loadbar"><div class="loadfill" id="loadfill"></div></div>
-    <p class="status" id="loadstatus">Starting…</p>
+    <div class="loadbar" aria-hidden="true"><div class="loadfill" id="loadfill"></div></div>
+    <p class="status" id="loadstatus" role="status" aria-live="polite">Starting…</p>
   </div>
 
   <!-- 1. program -->
@@ -39,7 +44,7 @@
     <label class="search">Search
       <input id="progsearch" placeholder="e.g. data science, biology honours, psychology BA" autocomplete="off">
     </label>
-    <div id="searchhits" class="hits"></div>
+    <div id="searchhits" class="hits" role="group" aria-live="polite"></div>
     <div class="grid5">
       <label>Year you started<select id="year"></select></label>
       <label>Degree<select id="degree"></select></label>
@@ -61,7 +66,7 @@
   <!-- 3. courses -->
   <section class="panel hidden" id="s3">
     <h2><span class="num">3</span> Your courses</h2>
-    <p class="hint">Upload your grade report from York's <em>My courses &amp; grades</em> page. A PDF, a screenshot (PNG/JPG), a photo of the screen, a CSV or a text file all work, and you can add several files. You can also paste a screenshot here with <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>V</kbd>. Everything is read inside this browser tab; nothing is uploaded.</p>
+    <p class="hint">Upload your grade report from York's <em>My courses &amp; grades</em> page. A PDF, a screenshot (PNG/JPG), a photo of the screen, a CSV or a text file all work, and you can add several files. You can also paste a screenshot here with <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>V</kbd>. Your file is read inside this browser tab and is never uploaded or stored. (Only the optional AI assistant at the end sends anything anywhere, and it says what.)</p>
     <div class="drop" id="drop">
       <input type="file" id="file" multiple accept=".pdf,.txt,.csv,.tsv,.png,.jpg,.jpeg,.webp,.gif,.bmp,.heic,image/*,text/plain,text/csv,application/pdf" hidden>
       <button id="pick" class="primary">Choose files</button>
@@ -69,13 +74,27 @@
     </div>
     <div class="reading hidden" id="reading">
       <div class="loadbar"><div class="loadfill" id="readfill"></div></div>
-      <p class="status" id="readstatus"></p>
+      <p class="status" id="readstatus" role="status" aria-live="polite"></p>
     </div>
     <details class="paste" id="pastebox">
       <summary>Or type / paste your courses as text</summary>
-      <p class="hint">One course per line, in any order, e.g. <code>FW23 SC MATH 1013 3.00 A</code>. Leave the grade off (or write IP) for courses in progress.</p>
+      <p class="hint">One course per line, in any order, e.g. <code>FW23 SC MATH 1013 3.00 P</code> (P = passed; a letter grade works too and is only used to estimate your average). Write IP for courses in progress.</p>
+      <label class="sr" for="transcript">Your courses, one per line</label>
       <textarea id="transcript" rows="7" spellcheck="false" placeholder="FW23 SC MATH 1013 3.00 A&#10;FW23 LE EECS 1015 3.00 B+&#10;FW25 SC MATH 3330 3.00 IP"></textarea>
     </details>
+    <div class="transfer">
+      <label class="check"><input type="checkbox" id="trhave"> I have transfer credits (from another university or college, AP, IB or A-levels)</label>
+      <div id="trform" class="hidden">
+        <p class="hint">Add each one the way York lists it on your record: the subject, and the course number or just its level (York often records transfer credit as, for example, <code>ECON 1XXX</code>). If your grade report already shows them, they're read from the file and you don't need to add them here.</p>
+        <div class="trgrid">
+          <label>Subject <input id="trsubj" placeholder="e.g. ECON" autocomplete="off"></label>
+          <label>Level <select id="trlevel"><option value="1">1000 level</option><option value="2">2000 level</option><option value="3">3000 level</option><option value="4">4000 level</option></select></label>
+          <label>Course number <small>(if York gave one)</small> <input id="trnum" placeholder="e.g. 1000" inputmode="numeric" autocomplete="off"></label>
+          <label>Credits <input id="trcred" placeholder="e.g. 6" inputmode="decimal" autocomplete="off"></label>
+        </div>
+        <div class="row"><button class="small" id="traddbtn" type="button">Add transfer credit</button> <span class="status" id="trmsg" role="status"></span></div>
+      </div>
+    </div>
     <div id="readcheck" class="hidden"></div>
     <div id="suggestbox" class="hidden"></div>
     <div class="row"><button id="run" class="primary big">Check my degree</button> <button id="sample" class="ghost">Try a sample student</button> <button class="ghost" id="back2">Back</button>
@@ -85,6 +104,7 @@
   <!-- 4. results -->
   <section class="hidden" id="results">
     <div class="panel summary" id="summary"></div>
+    <div class="panel hidden" id="rules"></div>
     <div class="twocol">
       <div class="panel todo" id="todo"></div>
       <div class="panel donecol" id="done"></div>
@@ -109,6 +129,7 @@
   <section class="panel hidden" id="finder">
     <h2>Suggested next courses for: <span id="findertitle"></span></h2>
     <div class="row">
+      <label class="sr" for="topic">Filter by topic</label>
       <input id="topic" placeholder="Filter by topic, e.g. psychology, film, data, ethics">
       <label class="check"><input type="checkbox" id="onlymet"> Only courses I can take now</label>
     </div>
@@ -118,6 +139,7 @@
   <section class="panel hidden" id="countcheck">
     <h2>Does this course count?</h2>
     <div class="row">
+      <label class="sr" for="codeinput">Course code</label>
       <input id="codeinput" placeholder="e.g. AP/HIST 3500 or PSYC 1010">
       <button id="countbtn">Check</button>
     </div>
@@ -129,12 +151,16 @@
     <p class="hint">The assistant can only answer through the checks above (your checklist, the course finder, the course check and a
       search of your calendar year), so it can't invent requirements. It needs your own Anthropic API key, which is
       kept in this tab's memory only and sent only to Anthropic.</p>
+    <p class="warnbox"><b>What it sends:</b> your question and the results of the checks it runs, which include your course
+      list and your degree results, go to Anthropic (in the US) to write the answer. Nothing else on this page sends your
+      courses anywhere. Don't use the assistant if you don't want that.</p>
     <div class="grid2">
       <label>Anthropic API key <input id="apikey" type="password" placeholder="sk-ant-…" autocomplete="off"></label>
       <label>Model <input id="model" value="claude-haiku-5-5"></label>
     </div>
     <div id="messages" class="messages"></div>
     <div class="row">
+      <label class="sr" for="question">Your question</label>
       <input id="question" placeholder="e.g. Which 3000-level courses outside my major also count for upper-level credits?">
       <button id="ask">Ask</button>
     </div>
@@ -143,6 +169,7 @@
   <section class="panel hidden" id="advisor">
     <h2>Take this to your advisor</h2>
     <p class="hint">A short summary of what looks open and which rules need a human answer. Copy it into an email or bring it to your appointment.</p>
+    <label class="sr" for="summarytext">Summary for your advisor</label>
     <textarea id="summarytext" rows="10" readonly></textarea>
     <button id="copy">Copy</button>
   </section>
@@ -150,17 +177,22 @@
   <section class="panel" id="about">
     <h2>How it works</h2>
     <p>Program rules and courses come from York's public Academic Calendar (one version per year, 2022–23 to 2026–27; York's online
-      calendar starts in 2022–23). A rules engine, not the AI, decides whether each requirement is met. Cross-listed courses and
-      course credit exclusions count as equivalents, and are marked so you can confirm them. Free-text rules (electives,
-      breadth) are read by an interpreter; anything it can't read is marked <em>ask an advisor</em> instead of guessed.
+      calendar starts in 2022–23). A rules engine, not the AI, decides whether each requirement is met. Cross-listed courses
+      count as the same course; each program's own course substitutes table is applied; a course credit exclusion only stands in
+      for a course worth no more credits, and is marked so you can confirm it. Free-text rules (electives, breadth) are read
+      by an interpreter. Graduation rules (grade point average, residency, upper-level credits, minimum grades) are checked
+      where the calendar states them plainly. Anything it can't read is listed as <em>ask an advisor</em> or <em>not checked</em>
+      instead of guessed or hidden.
       Term offerings and instructors aren't shown here because York's timetable site blocks automated access, so each course
       links to its York timetable page and to Rate My Professors instead.</p>
     <p id="coverage"></p>
     <p><a href="https://github.com/Lrk777/york-degree-agent">Source code, method and test results</a></p>
   </section>
 </main>
-<footer class="foot"><div class="wrap">Built by a York student. Unofficial; may be wrong. Data: York University public Academic Calendar. Not affiliated with York University.</div></footer>
-<script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
+<footer class="foot"><div class="wrap">Built by a York student. Unofficial; may be wrong. Data: York University public Academic Calendar. Not affiliated with York University.
+  Privacy: no accounts, no cookies, no analytics; your grade report is read in your browser and never stored.
+  Found a wrong answer? <a href="https://github.com/Lrk777/york-degree-agent/issues/new?title=Wrong%20result&amp;body=Program%20and%20calendar%20year%3A%0ARequirement%3A%0AWhat%20the%20tool%20said%3A%0AWhat%20the%20calendar%20says%3A%0A(Don't%20include%20your%20name%2C%20student%20number%20or%20grades.)">Report it</a> (no personal details, please).</div></footer>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js" integrity="sha384-Dz8WbRJS+zEg3mTsQKFzS7uiJxTV6CVDI6lD5b49KMnhy6hlO1vl+ru6YCYNiaXz" crossorigin="anonymous"></script>
 <script src="ocr.js"></script>
 <script src="app.js"></script>
 </body>

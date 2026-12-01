@@ -1,0 +1,32 @@
+# Local stack: Postgres + migrations + sample data + API.   docker compose up --build
+# API on http://localhost:8080 (docs at /docs). Uses the test fixture data; for real data, run the pipeline
+# (python -m ydn.cli sync / stage) and db/load.sh against this database.
+services:
+  db:
+    image: postgres:16
+    environment: {POSTGRES_DB: ydn, POSTGRES_USER: ydn, POSTGRES_PASSWORD: ydn}
+    ports: ["5432:5432"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U ydn -d ydn"], interval: 2s, retries: 30}
+
+  load:
+    image: python:3.12-slim
+    depends_on: {db: {condition: service_healthy}}
+    working_dir: /repo
+    volumes: [".:/repo"]
+    environment: {DATABASE_URL: "postgresql://ydn:ydn@db:5432/ydn"}
+    command: >
+      bash -c "apt-get update -qq && apt-get install -y -qq postgresql-client >/dev/null &&
+               pip install -q -r requirements.txt &&
+               bash db/migrate.sh &&
+               PYTHONPATH=src python tests/fixtures/store_builder.py /tmp/store.db &&
+               PYTHONPATH=src python -m ydn.cli stage --db /tmp/store.db --out /tmp/staging &&
+               bash db/load.sh /tmp/staging compose"
+
+  api:
+    build: {context: ., dockerfile: backend/Dockerfile}
+    depends_on: {load: {condition: service_completed_successfully}}
+    environment:
+      DATABASE_URL: "postgresql://ydn:ydn@db:5432/ydn"
+      ALLOWED_ORIGINS: "http://localhost:8080,https://lrk777.github.io"
+      PRELOAD_YEARS: "FW25/26"
+    ports: ["8080:8080"]

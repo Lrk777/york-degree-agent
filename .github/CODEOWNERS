@@ -1,0 +1,5 @@
+# Default reviewer for everything
+*                    @Lrk777
+# Rule data and the data model need an explicit review
+/rules/              @Lrk777
+/db/migrations/      @Lrk777

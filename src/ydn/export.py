@@ -13,7 +13,8 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .audit import Auditor, infer_major_subjects
+from . import reference
+from .audit import Auditor, infer_major_subjects, note_kind
 from .catalog import BucketLibrary, Catalog
 from .tree import Node
 
@@ -69,10 +70,11 @@ def export_year(con, year: str, out: Path, ay_offerings: str | None = None) -> d
                                                   "offerings": offer, "offerings_year": ay_offerings},
                                                  separators=(",", ":")))
     progs = {}
-    for pid, code, title, fac, cred, tree in con.execute(
-            "SELECT pid, code, title, faculty, credential, rule_tree_json FROM programs WHERE year=? ORDER BY title",
-            (year,)).fetchall():
-        progs[pid] = {"code": code, "title": title, "faculty": fac, "credential": cred, "tree": json.loads(tree)}
+    for pid, code, title, fac, cred, tree, pol in con.execute(
+            "SELECT pid, code, title, faculty, credential, rule_tree_json, policy_json FROM programs WHERE year=? "
+            "ORDER BY title", (year,)).fetchall():
+        progs[pid] = {"code": code, "title": title, "faculty": fac, "credential": cred, "tree": json.loads(tree),
+                      "policy": json.loads(pol or "{}")}
     (out / "programs.json").write_text(json.dumps(progs, separators=(",", ":")))
     chunks = [{"text": t, "source": s, "section": sec, "url": u or ""} for s, sec, t, u in con.execute(
         "SELECT source, section, text, url FROM calendar_text WHERE year=?", (year,)).fetchall()]
@@ -95,7 +97,18 @@ def coverage(con, year: str, buckets: BucketLibrary) -> dict:
         fac_code = (code or "").split("-")[0]
         aud = Auditor(cat, buckets, fac_code, infer_major_subjects(root, code, cat.subjects))
         for n in root.walk():
-            if n.kind in ("group", "note"):
+            if n.kind == "group":
+                continue
+            if n.kind == "note":
+                # notes used to be left out of the count; binding ones ("must", "minimum", "GPA") are rules too
+                nk = note_kind(n.text)
+                if nk == "info":
+                    continue
+                k = "note_checked" if nk in ("upper_level", "min_grade") else "advisor"
+                if k == "advisor":
+                    reasons["calendar note not checked"] += 1
+                kinds[k] += 1
+                by_fac[fac_code][k] += 1
                 continue
             if n.kind == "bucket":
                 spec, why = aud.resolve_bucket(n)
@@ -123,6 +136,9 @@ def export_all(con, out: Path, rules_path: Path, ay_offerings: str | None = None
     import yaml
     out.mkdir(parents=True, exist_ok=True)
     rules = yaml.safe_load(rules_path.read_text())
+    lists_path = rules_path.parent / "lists.yaml"
+    if lists_path.exists():                       # reference lists ride along with the rules (data, not code)
+        rules["lists"] = reference.load_default(lists_path)
     (out / "rules.json").write_text(json.dumps(rules, default=str))
     lib = BucketLibrary.from_dict(rules)
     years = [y for (y,) in con.execute("SELECT DISTINCT year FROM programs ORDER BY year").fetchall()]

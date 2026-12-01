@@ -14,7 +14,8 @@ on:
       quick: {description: "Quick run: only subjects that programs mention", type: boolean, default: false}
   schedule:
     - cron: "17 7 * * 1"        # weekly, Monday 07:17 UTC
-permissions: {contents: read, pages: write, id-token: write}
+# least privilege: only the deploy job can publish the site
+permissions: {contents: read}
 concurrency: {group: pages, cancel-in-progress: false}
 env: {PYTHONPATH: src}
 
@@ -22,8 +23,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
       - run: pytest -q
@@ -37,13 +38,13 @@ jobs:
       matrix:
         year: ${{ fromJSON(inputs.years || '["FW22/23","FW23/24","FW24/25","FW25/26","FW26/27"]') }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
       - id: slug
         run: echo "v=$(echo '${{ matrix.year }}' | tr 'A-Z/' 'a-z-')" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with: {path: data/raw/kuali, key: "kuali-${{ steps.slug.outputs.v }}-${{ github.run_id }}", restore-keys: "kuali-${{ steps.slug.outputs.v }}-"}
       - name: Sync calendar
         run: |
@@ -51,10 +52,10 @@ jobs:
           if [ "${{ inputs.quick }}" = "true" ]; then ARGS="$ARGS --referenced-only"; fi
           python -m ydn.cli sync $ARGS | tee sync-${{ steps.slug.outputs.v }}.json
       - if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with: {path: data/raw/kuali, key: "kuali-${{ steps.slug.outputs.v }}-${{ github.run_id }}"}
       - run: python -m ydn.cli dq --year "${{ matrix.year }}" --db data/part-${{ steps.slug.outputs.v }}.db | tee dq-${{ steps.slug.outputs.v }}.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: db-${{ steps.slug.outputs.v }}
           path: |
@@ -71,21 +72,21 @@ jobs:
       fail-fast: false
       matrix: {shard: [0, 1, 2]}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
         with: {name: db-fw26-27, path: .}
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with: {path: data/raw/w2prod, key: "w2prod-${{ matrix.shard }}-${{ github.run_id }}", restore-keys: "w2prod-${{ matrix.shard }}-"}
       - run: |
           cp data/part-fw26-27.db data/offer-${{ matrix.shard }}.db
           python -m ydn.cli offerings --year FW26/27 --ay 2026 --shard ${{ matrix.shard }} --shards 3 --db data/offer-${{ matrix.shard }}.db
       - if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with: {path: data/raw/w2prod, key: "w2prod-${{ matrix.shard }}-${{ github.run_id }}"}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: offer-${{ matrix.shard }}
           path: data/offer-${{ matrix.shard }}.db
@@ -95,11 +96,11 @@ jobs:
     if: ${{ always() && needs.sync.result != 'cancelled' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
         with: {path: parts, merge-multiple: true}
       - name: Merge, export, assemble site
         run: |
@@ -108,19 +109,20 @@ jobs:
           python -m ydn.cli export --db data/york.db --out site/data --ay 2026 | tee export.json
           cp web/* site/
           mkdir -p site/py/ydn
-          MODS="__init__ codes descparse tree catalog freetext transcript audit suggest report retrieval agent webapi"
+          MODS="__init__ reference codes descparse tree catalog freetext transcript audit suggest report retrieval agent webapi"
           for m in $MODS; do cp src/ydn/$m.py site/py/ydn/; done
           python -c "import json,sys; print(json.dumps([m+'.py' for m in sys.argv[1:]]))" $MODS > site/py/manifest.json
           cat $(find parts -name 'dq-*.json' -o -name 'sync-*.json' | sort) > site/data/pipeline-report.txt || true
           du -sh site site/data/*
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa  # v3
         with: {path: site}
 
   deploy:
     needs: build
+    permissions: {pages: write, id-token: write}
     if: ${{ always() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment: {name: github-pages, url: "${{ steps.d.outputs.page_url }}"}
     steps:
       - id: d
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e  # v4

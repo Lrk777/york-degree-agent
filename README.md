@@ -56,6 +56,22 @@ York Courses Website (2026–27 term offerings)                                 
 | `agent.py`, `webapi.py` | Tool-using assistant (4 tools) and the JSON API the page calls |
 | `export.py` | Per-year JSON for the page, plus a **coverage report**: share of all program rules the engine can check |
 
+## Platform (v1, in progress on branch `platform-v1`)
+
+The same engine is being moved behind a real backend so it can serve many students at once and be handed over:
+
+| Layer | What |
+|---|---|
+| Warehouse | Postgres 16; DDL as versioned migrations (`db/migrations`), roles (`ydn_etl` writes, `ydn_api` reads), read views (`api.*`), [data dictionary](docs/data-dictionary.md) |
+| Pipeline | Kuali -> SQLite cache -> staging CSV -> `db/load.sh` (one transaction, idempotent, data-quality checks, run log in `ops.*`) |
+| Rule data | `rules/buckets.yaml`, `rules/lists.yaml` (sources + check dates) loaded into `rules.*`: no lists in the code |
+| API | FastAPI in Docker (`backend/`), stateless, calendar years cached in memory, per-request isolation, `/docs` (OpenAPI) |
+| CI | lint, unit, integration against Postgres, API contract tests, image build, 500-user load test with a p95 budget |
+| Docs | [architecture](docs/architecture.md), [ADRs](docs/adr), [runbook](docs/runbook.md), [contributing](CONTRIBUTING.md) |
+
+Run it: `docker compose up --build`, then open http://localhost:8080/docs. Hosting isn't chosen yet; the live page
+still runs the engine in the browser.
+
 ## Transcript reader: how it was tested
 
 No real transcripts are in this repo. `tests/transcript_gen.py` makes synthetic students (retakes, withdrawals,

@@ -8,7 +8,7 @@ from collections import Counter
 from .codes import find_codes
 from .descparse import parse_description
 from .kuali import KualiClient, undergrad_catalogs
-from .reqparse import parse_requirements
+from .reqparse import parse_requirements, program_policy
 from .store import upsert
 
 
@@ -37,7 +37,8 @@ def sync_programs(client: KualiClient, con, year: str, catalog_id: str, codes: l
             row = {"year": year, "pid": s["pid"], "code": p["code"], "title": s.get("title", "").strip(),
                    "faculty": (p.get("faculty") or {}).get("name", ""),
                    "credential": (s.get("credentialEarned") or {}).get("name", ""),
-                   "requirements_html": html, "rule_tree_json": tree.to_dict()}
+                   "requirements_html": html, "rule_tree_json": tree.to_dict(),
+                   "policy_json": program_policy(s, detail)}
             upsert(con, "programs", row)
             stored.append(row)
             # calendar text for retrieval (RAG): one chunk per requirement section + rules text

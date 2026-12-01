@@ -1,5 +1,6 @@
-requests>=2.31
-beautifulsoup4>=4.12
-lxml>=5.0
-PyYAML>=6.0
-pytest>=8.0
+# pinned: the build that publishes the site runs these (bump deliberately, in a pull request)
+requests==2.34.2
+beautifulsoup4==4.15.0
+lxml==6.1.3
+PyYAML==6.0.3
+pytest==9.1.1
