@@ -16,6 +16,13 @@ from ydn.descparse import parse_description  # noqa: E402
 from ydn.reqparse import parse_requirements  # noqa: E402
 from ydn.store import connect, upsert  # noqa: E402
 
+# program-wide rules, shaped like reqparse.program_policy() output (synthetic wording)
+POLICY = {"graduation": "All graduates must complete at least 120 credits with a minimum overall cumulative grade "
+                        "point average of 5.00 (C+).",
+          "residency": "A minimum of 30 course credits and at least half (50 per cent) of the course credits "
+                       "required in each major must be taken at York University.",
+          "substitutes": {"MATH 1300": [["SC/MATH 1505", "SC/MATH 1506"]]}}
+
 YEARS = {"FW24/25": "cat-2425", "FW25/26": "cat-2526"}
 ONLY_NEWER = {"AP/HIST 3500"}          # missing from FW24/25: the loader must pull it in from FW25/26
 
@@ -54,7 +61,8 @@ def build(path: str | Path):
             upsert(con, "subjects", {"year": year, "subject": subj, "description": f"{subj.split('/')[1]} (fixture)"})
         upsert(con, "programs", {"year": year, "pid": "P-DS", "code": "SC-DASC",
                                  "title": "Data Science - Bachelor of Science - Honours", "faculty": "Faculty of Science (SC)",
-                                 "credential": "BSc", "requirements_html": "", "rule_tree_json": tree.to_dict()})
+                                 "credential": "BSc", "requirements_html": "", "rule_tree_json": tree.to_dict(),
+                                 "policy_json": POLICY})
         upsert(con, "calendar_text", {"year": year, "source": "fixture", "section": "Grading", "chunk_no": 0,
                                       "text": "Courses taken pass/fail do not count toward the non-science requirement.",
                                       "url": ""})
