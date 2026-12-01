@@ -6,7 +6,7 @@ import contextvars
 import json
 
 from .agent import SYSTEM, TOOLS, DegreeAgent
-from .audit import Auditor, Result, infer_major_subjects
+from .audit import Auditor, Result, degree_checks, infer_major_subjects
 from .catalog import BucketLibrary, Catalog
 from . import reference
 from .codes import parse_code
@@ -86,8 +86,20 @@ def build_state(year: str, courses_json: str, programs_json: str, rules_json: st
              programs=json.loads(programs_json), buckets=BucketLibrary.from_dict(rules))
     chunks = [Chunk(c["text"], year, c["source"], c["section"], c.get("url", ""))
               for c in json.loads(chunks_json or "[]")]
+    st["rules_doc"] = rules
     st["retriever"] = LazyRetriever(chunks + chunks_from_rules(rules))
     return st
+
+
+def set_chunks(chunks_json: str) -> str:
+    """Calendar text for the optional AI chat's search. The page loads it only when the chat is first used
+    (about 2 MB per year that the degree check itself never needs)."""
+    year = S["year"]
+    chunks = [Chunk(c["text"], year, c["source"], c["section"], c.get("url", "")) for c in json.loads(chunks_json or "[]")]
+    S["retriever"] = LazyRetriever(chunks + chunks_from_rules(S.get("rules_doc") or {}))
+    if "agent" in S:
+        S["agent"].retriever = S["retriever"]
+    return json.dumps({"chunks": len(chunks)})
 
 
 def read_courses(transcript: str):
@@ -234,8 +246,23 @@ def _view(r: Result, attempts, cat, depth: int, section: str, header: str, used_
                    for a in r.used])
     if n.kind in ("all_of", "credits_from") and n.courses:
         items = []
-        for c in n.courses:
-            st, grade, via, kind = _course_state(c, attempts, r.used)
+        listed = {c.key for c in n.courses}
+        shown: set[str] = set()          # an attempt is shown once per requirement: as itself, or as one "via"
+        states = [(c, _course_state(c, attempts, r.used)) for c in n.courses]
+        for c, (st, grade, via, kind) in states:
+            if not via and st != "missing":
+                shown.add(c.key)
+        for c, (st, grade, via, kind) in states:
+            subs = r.subs.get(c.full) if getattr(r, "subs", None) else None
+            if subs:
+                st = "done" if all(a.status == "passed" for a in subs) else "in_progress"
+                grade, via, kind = "", " + ".join(a.code.full for a in subs), "substitute"
+            elif via:
+                vkey = via.split("/")[-1]
+                if vkey in shown or vkey in listed:
+                    st, grade, via, kind = "missing", "", "", ""
+                else:
+                    shown.add(vkey)
             course = cat.get(c)
             items.append({"course": c.full, "title": course.title if course else "",
                           "credits": c.credits or (course.credits if course else 3.0), "state": st, "grade": grade,
@@ -279,7 +306,8 @@ def audit_attempts(pid: str, att, major_override: str = "", stream: str = "") ->
     fac = (p["code"] or "").split("-")[0]
     chosen = [x.strip() for x in stream.split("|") if x.strip()]
     choices = {"__options__": chosen} if chosen else {}
-    aud = Auditor(cat, S["buckets"], fac, major, choices)
+    policy = p.get("policy") or {}
+    aud = Auditor(cat, S["buckets"], fac, major, choices, policy.get("substitutes"))
     S["agent_auditor"] = aud
     agent = DegreeAgent(aud, tree, att, S["retriever"], p["title"], S["year"])
     S.update(agent=agent, pid=pid)
@@ -287,10 +315,13 @@ def audit_attempts(pid: str, att, major_override: str = "", stream: str = "") ->
                if g.kind == "group" and g.mode != "all" and all(c.label for c in g.children) and len(g.children) > 2]
     sections, courses = _checklist(agent.result, att, cat)
     S["used_by"] = {c["course"]: c["counted_in"] for c in courses}
+    checks = degree_checks(policy, agent.result, att)
+    S["degree_checks"] = checks
     return ({"program": p["title"], "year": S["year"], "major_subjects": sorted(major),
                        "streams": streams, "result": agent.result.to_dict(), "report": render(agent.result),
                        "open": agent.tool("get_progress", {})["open_requirements"],
-                       "sections": sections, "courses": courses, "courses_read": len(att)})
+                       "sections": sections, "courses": courses, "courses_read": len(att),
+                       "degree_checks": checks})
 
 
 def courses_for(rule_id: str, query: str = "", limit: int = 30) -> str:
@@ -455,9 +486,15 @@ def advisor_summary() -> str:
     for r in opens:
         lines.append(f"- {r.node.label or r.node.section or r.node.kind}: {r.message[:160]}"
                      + (f" (need {r.need:g} credits)" if r.need else ""))
+    checks = S.get("degree_checks") or []
+    for c in checks:
+        if c["status"] in ("missing", "in_progress", "unknown"):
+            lines.append(f"- {c['title']}: {c['message'][:200]}")
     manual = [r for r in opens if r.status == "manual"]
-    if manual:
+    unchecked = [c for c in checks if c["status"] == "not_checked"]
+    if manual or unchecked:
         lines += ["", "Rules the tool could not check and I need your help with:"]
         lines += [f"- {r.node.text[:160]}" for r in manual]
+        lines += [f"- {c['message'][:200]}" for c in unchecked]
     lines += ["", "Generated by an unofficial planning tool from York's public calendar data."]
     return "\n".join(lines)
