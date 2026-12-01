@@ -3,8 +3,10 @@ The work happens in app.service and the ydn engine. OpenAPI docs are served at /
 from __future__ import annotations
 
 import logging
+import threading
 import time
 import uuid
+from collections import defaultdict
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -70,11 +72,45 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow
                    allow_headers=["Content-Type"], max_age=3600)
 
 
+class RateLimiter:
+    """Fixed one-minute window per client address, per worker process. A first line of defence for CPU-heavy
+    checks; a deployment should also limit at the gateway / load balancer."""
+
+    def __init__(self, per_minute: int):
+        self.per_minute, self.lock = per_minute, threading.Lock()
+        self.window, self.counts = 0, defaultdict(int)
+
+    def allow(self, key: str) -> bool:
+        if self.per_minute <= 0:
+            return True
+        now = int(time.time() // 60)
+        with self.lock:
+            if now != self.window:
+                self.window, self.counts = now, defaultdict(int)
+            self.counts[key] += 1
+            return self.counts[key] <= self.per_minute
+
+
+limiter = RateLimiter(settings.rate_limit_per_minute)
+
+
+def _client(request: Request) -> str:
+    if settings.trust_proxy and request.headers.get("x-forwarded-for"):
+        return request.headers["x-forwarded-for"].split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
 @app.middleware("http")
 async def request_log(request: Request, call_next):
     rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
-    if int(request.headers.get("content-length") or 0) > settings.max_body_bytes:
-        return Response("request too large", status_code=413)
+    if request.method in ("POST", "PUT", "PATCH"):
+        size = request.headers.get("content-length")
+        if size is None:            # chunked bodies would bypass the size limit: ask for a length instead
+            return Response("Content-Length required", status_code=411)
+        if not size.isdigit() or int(size) > settings.max_body_bytes:
+            return Response("request too large", status_code=413)
+    if request.url.path.startswith("/v1/") and not limiter.allow(_client(request)):
+        return Response("too many requests, try again in a minute", status_code=429, headers={"retry-after": "60"})
     t0 = time.perf_counter()
     response = await call_next(request)
     ms = round((time.perf_counter() - t0) * 1000, 1)
@@ -152,8 +188,12 @@ def eligible(a: str, b: str, pid: str, body: EligibleIn):
                  body.rule_id, body.subject, body.query)
 
 
-@app.post("/v1/years/{a}/{b}/transcripts/parse", tags=["check"])
+@app.post("/v1/years/{a}/{b}/transcripts/parse", tags=["check"], include_in_schema=False)
 def parse(a: str, b: str, body: TranscriptIn):
+    # Off unless ENABLE_TRANSCRIPT_PARSE=1: the page reads files in the browser and sends only a course list
+    # (ADR 0003). Kept for an approved York integration that can't parse client-side.
+    if not settings.enable_transcript_parse:
+        raise HTTPException(404, "not enabled")
     return _call(service.parse_transcript, cache, _year(a, b), body.text)
 
 
