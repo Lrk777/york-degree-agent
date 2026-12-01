@@ -220,3 +220,16 @@ def test_graduation_text_with_upper_level_and_unreadable_sentences():
     assert "gpa:graduation" in ids
     assert any(c["id"].startswith("upper:") for c in out["degree_checks"])
     assert any(c["status"] == "not_checked" and "in the major" in c["message"] for c in out["degree_checks"])
+
+
+def test_an_equivalent_is_not_swallowed_when_the_course_itself_is_done():
+    # PSYC 3010 excludes PSYC 2030 here; with 2030 itself passed, 3010 must stay free for the 3000-level rule
+    global COURSES
+    saved = COURSES
+    COURSES = [(f, cr, (["HH/PSYC 2030"] if f == "HH/PSYC 3010" else ex)) for f, cr, ex in saved]
+    try:
+        out = check("FW24 HH PSYC 2030 3.00 B\nFW25 HH PSYC 3010 3.00 B\nFW23 HH PSYC 1010 6.00 B")
+    finally:
+        COURSES = saved
+    req = _items(out, "Major Credits:A.1")
+    assert [u["course"] for u in req["used"]] == ["HH/PSYC 1010", "HH/PSYC 2030"]
