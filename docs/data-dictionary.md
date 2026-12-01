@@ -151,6 +151,7 @@ A program version (degree + type, e.g. Data Science - Bachelor of Science - Hono
 | title | text |  | no |  |
 | faculty_name | text |  | yes |  |
 | credential | text |  | yes |  |
+| policy | jsonb |  | no | Program-wide rules from the calendar: {"graduation": text, "continuing": text, "residency": text, "substitutes": {"PSYC 2020": [["AP/ECON 2500", "AP/ECON 3500"], ...]}}. Read by the engine's degree checks. |
 
 ## ref.requirement
 
