@@ -131,3 +131,63 @@ def parse_requirements(html: str) -> Node:
                 n.rule_id = f"{name}:{n.rule_id}"
         root.children.append(group)
     return root
+
+
+# ---------------------------------------------------------------- program-level rules ("policy")
+POLICY_FIELDS = {"graduation": "graduationRequirements", "continuing": "continuingRequirements",
+                 "residency": "universityWideRequirement"}
+
+
+def parse_substitutes(html: str) -> dict[str, list[list[str]]]:
+    """A program's "Course Substitutes" table -> {required course key: [[course, ...], ...]}.
+
+    Each alternative is a set of courses that together replace the required one:
+      HH/PSYC 2020 6.00 | AP/ECON 2500 3.00 and AP/ECON 3500 3.00 / HH/PSYC 2021 3.00 and HH/PSYC 2022 3.00 ...
+    Lines without "and" list single-course alternatives ("AK/PSYC 2410 6.00, GL/PSYC 2510 6.00")."""
+    out: dict[str, list[list[str]]] = {}
+    if not html or "substitut" not in html.lower():
+        return out
+    soup = BeautifulSoup(html, "html.parser")
+    for table in soup.find_all("table"):
+        if "substitut" not in table.get_text(" ").lower():
+            continue
+        for tr in table.find_all("tr"):
+            tds = tr.find_all("td")
+            if len(tds) < 2:
+                continue
+            req = find_codes(_clean(tds[0].get_text(" ")))
+            if not req:
+                continue
+            for br in tds[1].find_all("br"):
+                br.replace_with("\n")
+            for p in tds[1].find_all("p"):
+                p.insert_after("\n")
+            alts = []
+            for line in tds[1].get_text("").split("\n"):
+                line = re.sub(r"PROGRAM COURSE.*$", "", _clean(line), flags=re.I)
+                codes = find_codes(line)
+                if not codes:
+                    continue
+                if re.search(r"\band\b", line, re.I):
+                    alts.append([c.full for c in codes])
+                else:
+                    alts += [[c.full] for c in codes]
+            if alts:
+                out.setdefault(req[0].key, []).extend(a for a in alts if a not in out.get(req[0].key, []))
+    return out
+
+
+def program_policy(spec: dict, detail: Optional[dict] = None) -> dict:
+    """Program-wide rules the requirement tree doesn't carry: graduation and continuing (GPA) rules, the
+    residency rule, and the course substitutes table. Plain text (rules) + parsed substitutes."""
+    detail = detail or {}
+    out = {}
+    for key, field in POLICY_FIELDS.items():
+        html = spec.get(field) or detail.get(field) or ""
+        txt = _clean(BeautifulSoup(html, "html.parser").get_text(" ")) if html else ""
+        if txt:
+            out[key] = txt
+    subs = parse_substitutes(spec.get("additionalNotes") or detail.get("additionalNotes") or "")
+    if subs:
+        out["substitutes"] = subs
+    return out
