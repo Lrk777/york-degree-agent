@@ -139,6 +139,8 @@ def test_load_and_snapshot_give_the_same_degree_check(store, tmp_path):
                      json.dumps(docs["chunks"]))
     b = json.loads(webapi.audit("P-DS", STUDENT))
     assert a["sections"] == b["sections"] and a["courses"] == b["courses"]
+    assert a["degree_checks"] == b["degree_checks"] and any(c["id"] == "residency" for c in b["degree_checks"])
+    assert docs["programs"]["P-DS"]["policy"]["substitutes"] == {"MATH 1300": [["SC/MATH 1505", "SC/MATH 1506"]]}
     assert any(c["source"] == "transfer" for c in b["courses"])
     # a course listed only in a newer calendar is pulled into the older year, labelled with its origin
     older = repository.year_documents(conn, "FW24/25")["courses"]["courses"]
