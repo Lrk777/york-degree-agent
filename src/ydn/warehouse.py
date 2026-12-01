@@ -20,7 +20,7 @@ STAGING_FILES = {
     "course": ["year_code", "course_full", "course_key", "faculty_code", "subject", "number", "level", "credits",
                "title", "description", "prereq_raw", "prereq", "gen_ed_flag", "kuali_pid"],
     "course_equivalence": ["year_code", "course_full", "other_course_full", "kind"],
-    "program": ["year_code", "kuali_pid", "program_code", "title", "faculty_name", "credential"],
+    "program": ["year_code", "kuali_pid", "program_code", "title", "faculty_name", "credential", "policy"],
     "requirement": ["year_code", "kuali_pid", "node_no", "parent_node_no", "position", "kind", "mode", "label",
                     "section", "rule_id", "credits", "rule_text"],
     "requirement_course": ["year_code", "kuali_pid", "node_no", "position", "course_full", "credits"],
@@ -102,9 +102,9 @@ def stage(con, out: Path, rules_dir: Path, years: list[str] | None = None) -> di
                 for other in sorted(set(json.loads(lst or "[]"))):
                     if other != full:
                         rows["course_equivalence"].append([y, full, other, kind])
-        for pid, code, title, fac, cred, tree in con.execute(
-                "SELECT pid, code, title, faculty, credential, rule_tree_json FROM programs WHERE year=?", (y,)):
-            rows["program"].append([y, pid, code, title, fac, cred])
+        for pid, code, title, fac, cred, tree, pol in con.execute(
+                "SELECT pid, code, title, faculty, credential, rule_tree_json, policy_json FROM programs WHERE year=?", (y,)):
+            rows["program"].append([y, pid, code, title, fac, cred, pol or "{}"])
             nodes, courses = flatten_tree(json.loads(tree))
             rows["requirement"] += [[y, pid, n["node_no"], n["parent_node_no"], n["position"], n["kind"], n["mode"],
                                      n["label"], n["section"], n["rule_id"], n["credits"], n["rule_text"]] for n in nodes]
@@ -133,7 +133,7 @@ def snapshot(year: str, courses, equivalences, subjects, programs, requirements,
 
     courses: (course_full, title, credits, description, prereq_raw, prereq(json|dict), gen_ed, kuali_pid, origin_year)
     equivalences: (course_full, other_course_full, kind)
-    programs: (kuali_pid, program_code, title, faculty_name, credential)
+    programs: (kuali_pid, program_code, title, faculty_name, credential, policy(json|dict))
     requirements: (kuali_pid, node_no, parent_node_no, position, kind, mode, label, rule_id, credits, rule_text)
     requirement_courses: (kuali_pid, node_no, position, course_full, credits)
     chunks: (source, section, body, url)
@@ -173,8 +173,9 @@ def snapshot(year: str, courses, equivalences, subjects, programs, requirements,
     for pid, no, pos, full, cr in requirement_courses:
         rcs.setdefault(pid, []).append({"node_no": no, "position": pos, "course_full": full, "credits": cr})
     progs = {pid: {"code": code, "title": title, "faculty": fac, "credential": cred,
-                   "tree": build_tree(nodes.get(pid, []), rcs.get(pid, []))}
-             for pid, code, title, fac, cred in programs if nodes.get(pid)}
+                   "tree": build_tree(nodes.get(pid, []), rcs.get(pid, [])),
+                   "policy": json.loads(pol) if isinstance(pol, str) else (pol or {})}
+             for pid, code, title, fac, cred, pol in programs if nodes.get(pid)}
     return {"courses": {"year": year, "courses": out, "subjects": dict(subjects), "offerings": {}, "offerings_year": None},
             "programs": progs,
             "chunks": [{"text": t, "source": s, "section": sec, "url": u or ""} for s, sec, t, u in chunks]}
