@@ -17,7 +17,7 @@ CREATE TEMP TABLE stg_course (year_code text, course_full text, course_key text,
   gen_ed_flag text, kuali_pid text) ON COMMIT DROP;
 CREATE TEMP TABLE stg_course_equivalence (year_code text, course_full text, other_course_full text, kind text) ON COMMIT DROP;
 CREATE TEMP TABLE stg_program (year_code text, kuali_pid text, program_code text, title text, faculty_name text,
-  credential text) ON COMMIT DROP;
+  credential text, policy text) ON COMMIT DROP;
 CREATE TEMP TABLE stg_requirement (year_code text, kuali_pid text, node_no text, parent_node_no text, position text,
   kind text, mode text, label text, section text, rule_id text, credits text, rule_text text) ON COMMIT DROP;
 CREATE TEMP TABLE stg_requirement_course (year_code text, kuali_pid text, node_no text, position text,
@@ -55,7 +55,9 @@ FROM stg_course;
 
 INSERT INTO ref.course_equivalence SELECT DISTINCT year_code, course_full, other_course_full, kind FROM stg_course_equivalence;
 
-INSERT INTO ref.program SELECT year_code, kuali_pid, program_code, title, faculty_name, credential FROM stg_program;
+INSERT INTO ref.program (year_code, kuali_pid, program_code, title, faculty_name, credential, policy)
+SELECT year_code, kuali_pid, program_code, title, faculty_name, credential, COALESCE(NULLIF(policy, '')::jsonb, '{}'::jsonb)
+FROM stg_program;
 
 INSERT INTO ref.requirement (year_code, kuali_pid, node_no, parent_node_no, position, kind, mode, label, section,
                              rule_id, credits, rule_text)
