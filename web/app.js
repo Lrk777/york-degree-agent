@@ -4,8 +4,13 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const NOCACHE = { cache: "no-cache" };
-const PILL = { met: "Complete", in_progress: "In progress", missing: "Still needed", manual: "Ask an advisor", info: "Note" };
-const GRADES = ["A+", "A", "B+", "B", "C+", "C", "D+", "D", "E", "F", "P", "TR", "IP", "W", "NCR"];
+const PILL = { met: "Complete", in_progress: "In progress", missing: "Still needed", manual: "Ask an advisor", info: "Note",
+  unknown: "Needs your grades", not_checked: "Not checked" };
+// What a course's result means for the degree. Letter grades are optional: they're only used to estimate the
+// grade point average that graduation and "stay in Honours" rules ask for.
+const STATUSES = [["passed", "Passed"], ["in_progress", "In progress"], ["failed", "Failed"], ["withdrawn", "Withdrawn"],
+  ["no_credit", "No credit (NCR)"], ["transfer", "Transfer credit"]];
+const LETTERS = ["A+", "A", "B+", "B", "C+", "C", "D+", "D", "E", "F"];
 const STATUS = { "A+": "passed", A: "passed", "B+": "passed", B: "passed", "C+": "passed", C: "passed", "D+": "passed", D: "passed",
   P: "passed", TR: "passed", CR: "passed", E: "failed", F: "failed", IP: "in_progress", "": "in_progress", W: "withdrawn", NCR: "no_credit" };
 const SAMPLE = `FW23 SC MATH 1013 3.00 A Applied Calculus I A
@@ -37,7 +42,7 @@ FW26 SC MATH 3172 3.00 A Combinatorial Optimization in progress
 FW26 SC MATH 4036 3.00 A Statistical Machine Learning in progress
 FW26 SC MATH 4949 6.00 A Data Science Capstone in progress`;
 
-let INDEX = null, py = null, api = null, loadedYear = null, lastAudit = null, chatMsgs = [], PROGS = [];
+let INDEX = null, py = null, api = null, loadedYear = null, lastAudit = null, chatMsgs = [], PROGS = [], chunksFor = null;
 let OPTS = [], CHOSEN = [], SUGGEST = [], COURSES = [], STEP = 1;
 let readyResolve;
 const READY = new Promise((r) => { readyResolve = r; });
@@ -54,7 +59,8 @@ function progress(pct, text) {
 function fetchYear(slug) {
   if (!yearData[slug]) {
     const base = `data/${slug}/`;
-    yearData[slug] = Promise.all(["courses.json", "programs.json", "chunks.json"].map((f) => fetch(base + f, NOCACHE).then((r) => r.text())));
+    // chunks.json (calendar text, ~2 MB) is only for the optional AI chat: fetched when the chat is first used
+    yearData[slug] = Promise.all(["courses.json", "programs.json"].map((f) => fetch(base + f, NOCACHE).then((r) => r.text())));
   }
   return yearData[slug];
 }
@@ -89,9 +95,10 @@ async function prepareYear() {
   const y = yearInfo();
   if (loadedYear === y.year) return;
   progress(75, `Loading the ${y.year} calendar (${y.courses.toLocaleString()} courses)…`);
-  const [courses, programs, chunks] = await fetchYear(y.slug);
+  const [courses, programs] = await fetchYear(y.slug);
   const rules = await fetch("data/rules.json", NOCACHE).then((r) => r.text());
-  api.load_year(y.year, courses, programs, rules, chunks);
+  api.load_year(y.year, courses, programs, rules, "[]");
+  chunksFor = null;
   loadedYear = y.year;
   progress(100, `Ready: ${y.year} calendar loaded.`);
   readyResolve();
@@ -109,7 +116,7 @@ function yearInfo() { return INDEX.years.find((y) => y.year === $("year").value)
 
 function showCoverage() {
   const cov = INDEX.coverage[$("year").value];
-  if (cov) $("coverage").textContent = `For the ${cov.year} calendar, ${cov.checkable_pct}% of ${cov.rules.toLocaleString()} program rules are checked automatically; the rest are marked "ask an advisor". Data updated ${INDEX.generated}.`;
+  if (cov) $("coverage").textContent = `For the ${cov.year} calendar, ${cov.checkable_pct}% of ${cov.rules.toLocaleString()} program rules (including binding calendar notes) are checked automatically; the rest are listed as "ask an advisor" or "not checked", never silently skipped. Checked automatically is not the same as checked correctly: confirm with your advisor. Data updated ${INDEX.generated}.`;
 }
 
 // ---------------------------------------------------------------- steps
@@ -125,8 +132,12 @@ function go(step) {
     const n = +li.dataset.step;
     li.classList.toggle("on", n === step);
     li.classList.toggle("done", n < step);
+    const b = li.querySelector("button");
+    if (b) { if (n === step) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); }
   });
   window.scrollTo({ top: 0, behavior: "smooth" });
+  const h = document.querySelector(step === 4 ? "#summary" : `#s${step} h2`);
+  if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
 }
 
 // ---------------------------------------------------------------- 1. program picker
@@ -211,9 +222,26 @@ function searchPrograms() {
   const q = $("progsearch").value.toLowerCase().split(/\s+/).filter(Boolean)
     .map((w) => ({ bsc: "science", ba: "arts", hons: "honours" }[w] || w));
   if (!q.length) { $("searchhits").innerHTML = ""; return; }
-  const hits = PROGS.filter((p) => q.every((w) => p.title.toLowerCase().includes(w))).slice(0, 12);
-  $("searchhits").innerHTML = hits.length ? hits.map((p) => `<button class="hit" data-pid="${esc(p.pid)}">${esc(p.title)}</button>`).join("")
+  const all = PROGS.filter((p) => q.every((w) => `${p.title} ${p.facName}`.toLowerCase().includes(w)));
+  // rank: the program name itself first ("psychology" -> Psychology, not Psychology (Bilingual)), then names that
+  // start with the words, then the rest; variants in brackets and certificates last unless asked for
+  const phrase = q.join(" ");
+  const score = (p) => {
+    const name = p.name.toLowerCase().replace(/\s+/g, " ");
+    let s = 0;
+    if (name === phrase || q.every((w) => name.split(/[\s()&,-]+/).includes(w)) && !/\(/.test(name)) s += 100;
+    if (name.startsWith(q[0])) s += 30;
+    if (/\(/.test(name) && !q.some((w) => name.includes("(" + w) || /bilingual|trilingual|stream/.test(w))) s -= 20;
+    if (/certificate|international|dual/i.test(p.title) && !q.some((w) => /certif|internat|dual/.test(w))) s -= 15;
+    if (p.type === "Honours" || p.type === "Specialized Honours") s += 5;
+    return s;
+  };
+  const hits = all.map((p) => [score(p), p]).sort((a, b) => b[0] - a[0] || a[1].title.localeCompare(b[1].title)).map((x) => x[1]);
+  const shown = hits.slice(0, 20);
+  $("searchhits").innerHTML = shown.length ? shown.map((p) => `<button class="hit" data-pid="${esc(p.pid)}">${esc(p.title)} <span class="fac">${esc(p.facName)}</span></button>`).join("") +
+      (hits.length > shown.length ? `<span class="hint">${hits.length - shown.length} more: add a word (e.g. "honours", "BSc", a faculty) or use the lists below.</span>` : "")
     : `<span class="hint">No program matches. Try fewer words.</span>`;
+  $("searchhits").setAttribute("aria-label", `${hits.length} program${hits.length === 1 ? "" : "s"} found`);
 }
 
 // ---------------------------------------------------------------- 2. stream / options
@@ -287,11 +315,20 @@ function previewText(text) {
   suggest();
 }
 
+function isTransfer(c) { return c.source === "transfer" || c.grade === "TR" || /\dXXX$/.test(c.course); }
+
+function gradeToken(c) {
+  if (isTransfer(c) && c.status === "passed") return "TR";
+  const letter = LETTERS.includes(c.grade) ? c.grade : "";
+  if (c.status === "passed") return letter && !["E", "F"].includes(letter) ? letter : "P";
+  if (c.status === "failed") return letter === "E" ? "E" : "F";
+  return { in_progress: "IP", withdrawn: "W", no_credit: "NCR" }[c.status] || "IP";
+}
+
 function transcriptText() {
   return COURSES.filter((c) => c.keep).map((c) => {
-    const term = /^(FW|SU) \d{4}/.test(c.term || "") ? c.term.slice(0, 7) : "";
-    const g = c.grade || (c.status === "in_progress" ? "IP" : "");
-    return `${term} ${c.course.replace("/", " ")} ${Number(c.credits).toFixed(2)} ${g || "IP"}`.trim();
+    const term = isTransfer(c) ? "Transfer credit" : /^(FW|SU) \d{4}/.test(c.term || "") ? c.term.slice(0, 7) : "";
+    return `${term} ${c.course.replace("/", " ")} ${Number(c.credits).toFixed(2)} ${gradeToken(c)}`.trim();
   }).join("\n");
 }
 
@@ -301,30 +338,48 @@ function renderRead() {
   box.classList.remove("hidden");
   const kept = COURSES.filter((c) => c.keep);
   const missing = kept.filter((c) => c.grade_missing && c.status === "in_progress");
-  const unknown = kept.filter((c) => !c.in_calendar);
+  const unknown = kept.filter((c) => !c.in_calendar && !isTransfer(c));
+  const transfer = kept.filter((c) => isTransfer(c) && c.status === "passed");
   const credits = kept.filter((c) => c.status === "passed").reduce((s, c) => s + Number(c.credits), 0);
   const ip = kept.filter((c) => c.status === "in_progress").reduce((s, c) => s + Number(c.credits), 0);
+  const statusOf = (c) => (isTransfer(c) && c.status === "passed" ? "transfer" : c.status);
   box.innerHTML = `<div class="readhead"><h3>Check what we read: ${kept.length} course${kept.length === 1 ? "" : "s"}</h3>
-      <span class="status">${credits} credits passed${ip ? ` · ${ip} in progress` : ""}</span></div>
-    ${missing.length ? `<div class="warnbox">${missing.length} course${missing.length === 1 ? " has" : "s have"} no grade on the file. They're treated as <b>in progress</b>; change the grade if that's wrong.</div>` : ""}
+      <span class="status">${credits} credits passed${ip ? ` · ${ip} in progress` : ""}${transfer.length ? ` · ${transfer.reduce((s, c) => s + Number(c.credits), 0)} transfer` : ""}</span></div>
+    ${missing.length ? `<div class="warnbox">${missing.length} course${missing.length === 1 ? " has" : "s have"} no result on the file. They're treated as <b>in progress</b>; change the status if that's wrong.</div>` : ""}
     ${unknown.length ? `<div class="warnbox">${unknown.length} code${unknown.length === 1 ? " isn't" : "s aren't"} in this calendar year (${esc(unknown.map((c) => c.course).join(", "))}). It may be an older course, or a misread code: fix it or remove it.</div>` : ""}
-    ${!missing.length && !unknown.length ? `<div class="okbox">Everything was read. Repeated courses are already resolved: only the latest attempt counts, and withdrawn / NCR attempts are set aside.</div>` : ""}
-    <table class="read"><thead><tr><th>Course</th><th>Title</th><th>Credits</th><th>Session</th><th>Grade</th><th>Counts as</th><th></th></tr></thead><tbody>
-    ${COURSES.map((c, i) => `<tr class="${!c.keep ? "gone" : (c.grade_missing && c.status === "in_progress") || !c.in_calendar ? "flag" : ""}">
-      <td><b>${esc(c.course)}</b></td><td>${esc(c.title || "—")}</td>
-      <td><input data-i="${i}" data-f="credits" value="${Number(c.credits).toFixed(2)}" size="4"></td>
-      <td>${esc(c.term || "")}</td>
-      <td><select data-i="${i}" data-f="grade">${GRADES.map((g) => `<option ${((c.grade || (c.status === "in_progress" ? "IP" : "")) === g) ? "selected" : ""}>${g}</option>`).join("")}</select></td>
-      <td>${statusChip(c.status)}</td>
-      <td><button class="small ghost" data-i="${i}" data-f="keep">${c.keep ? "Remove" : "Undo"}</button></td></tr>`).join("")}
-    </tbody></table>
-    <div class="row"><input id="addcode" placeholder="Add a course, e.g. SC MATH 2565 3.00 B+"><button class="small" id="addbtn">Add</button></div>`;
+    ${transfer.length ? `<div class="okbox">${transfer.length} transfer credit${transfer.length === 1 ? "" : "s"} (${esc(transfer.map((c) => c.course).join(", "))}). They count toward your total and toward rules that accept that subject and level; the residency rule (credits that must be taken at York) is checked in your results.</div>` : ""}
+    ${!missing.length && !unknown.length && !transfer.length ? `<div class="okbox">Everything was read. Repeated courses are already resolved: only the latest attempt counts, and withdrawn / NCR attempts are set aside.</div>` : ""}
+    <div class="tablewrap"><table class="read"><caption class="sr">Courses read from your file. Change a status or credits, or remove a course.</caption>
+    <thead><tr><th scope="col">Course</th><th scope="col">Title</th><th scope="col">Credits</th><th scope="col">Session</th><th scope="col">Result</th><th scope="col">Grade <span class="hint">(optional, for GPA)</span></th><th scope="col"><span class="sr">Remove</span></th></tr></thead><tbody>
+    ${COURSES.map((c, i) => `<tr class="${!c.keep ? "gone" : (c.grade_missing && c.status === "in_progress") || (!c.in_calendar && !isTransfer(c)) ? "flag" : ""}">
+      <th scope="row">${esc(c.course)}</th><td>${esc(c.title || (isTransfer(c) ? "Transfer credit" : "—"))}</td>
+      <td><input data-i="${i}" data-f="credits" value="${Number(c.credits).toFixed(2)}" size="4" inputmode="decimal" aria-label="Credits for ${esc(c.course)}"></td>
+      <td>${esc(isTransfer(c) ? "Transfer" : c.term || "")}</td>
+      <td><select data-i="${i}" data-f="status" aria-label="Result for ${esc(c.course)}">${STATUSES.map(([v, t]) => `<option value="${v}" ${statusOf(c) === v ? "selected" : ""}>${t}</option>`).join("")}</select></td>
+      <td>${isTransfer(c) ? "" : `<select data-i="${i}" data-f="grade" aria-label="Letter grade for ${esc(c.course)} (optional)"><option value="">—</option>${LETTERS.map((g) => `<option ${c.grade === g ? "selected" : ""}>${g}</option>`).join("")}</select>`}</td>
+      <td><button class="small ghost" data-i="${i}" data-f="keep" aria-label="${c.keep ? "Remove" : "Put back"} ${esc(c.course)}">${c.keep ? "Remove" : "Undo"}</button></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="row"><label class="inline">Add a course <input id="addcode" placeholder="e.g. SC MATH 2565 3.00 B+"></label><button class="small" id="addbtn">Add</button></div>`;
   box.querySelectorAll("[data-f]").forEach((el) => {
     const i = +el.dataset.i, f = el.dataset.f;
     if (f === "keep") el.onclick = () => { COURSES[i].keep = !COURSES[i].keep; renderRead(); };
     else el.onchange = () => {
-      if (f === "grade") { COURSES[i].grade = el.value === "IP" ? "" : el.value; COURSES[i].status = STATUS[el.value] || "in_progress"; COURSES[i].grade_missing = false; }
-      if (f === "credits") COURSES[i].credits = parseFloat(el.value) || COURSES[i].credits;
+      const c = COURSES[i];
+      if (f === "status") {
+        c.source = el.value === "transfer" ? "transfer" : (c.source === "transfer" && !/\dXXX$/.test(c.course) ? "york" : c.source);
+        c.status = el.value === "transfer" ? "passed" : el.value;
+        if (el.value === "transfer") c.grade = "TR"; else if (c.grade === "TR") c.grade = "";
+        if (c.status === "failed" && !["E", "F"].includes(c.grade)) c.grade = "F";
+        if (c.status === "passed" && ["E", "F"].includes(c.grade)) c.grade = "";
+        c.grade_missing = false;
+      }
+      if (f === "grade") {
+        c.grade = el.value;
+        if (["E", "F"].includes(el.value)) c.status = "failed";
+        else if (el.value && ["failed", "in_progress"].includes(c.status)) c.status = "passed";
+        c.grade_missing = false;
+      }
+      if (f === "credits") c.credits = parseFloat(el.value) || c.credits;
       renderRead();
     };
   });
@@ -339,6 +394,29 @@ function renderRead() {
     suggest();
   };
   $("readcount").textContent = "";
+  $("readlive").textContent = `${kept.length} courses read: ${credits} credits passed${ip ? `, ${ip} in progress` : ""}.`;
+}
+
+// ---------------------------------------------------------------- transfer credits (asked directly)
+function addTransfer() {
+  const subj = $("trsubj").value.trim().toUpperCase().replace(/[^A-Z/ ]/g, "");
+  const lvl = $("trlevel").value;
+  const num = $("trnum").value.trim().toUpperCase();
+  const cr = parseFloat($("trcred").value);
+  const msg = $("trmsg");
+  if (!/^([A-Z]{2}\/)?[A-Z]{2,4}$/.test(subj.replace(/\s+/g, "")) || !(cr > 0 && cr <= 30)) {
+    msg.textContent = "Enter a subject like ECON or AP/ECON and the credits (e.g. 6).";
+    return;
+  }
+  const code = /^\d{4}$/.test(num) ? num : `${lvl}XXX`;
+  const line = `Transfer credit ${subj.replace("/", " ")} ${code} ${cr.toFixed(2)} TR`;
+  const got = api ? JSON.parse(api.preview(line)).courses : [];
+  if (!got.length) { msg.textContent = `Couldn't read "${subj} ${code}". Check the subject code.`; return; }
+  for (const c of got) COURSES.push({ ...c, source: "transfer", grade: "TR", status: "passed", keep: true });
+  $("trsubj").value = ""; $("trnum").value = ""; $("trcred").value = "";
+  msg.textContent = `Added ${got[0].course} (${cr} credits) as a transfer credit.`;
+  renderRead();
+  suggest();
 }
 
 function statusChip(s) {
@@ -382,6 +460,10 @@ async function runAudit() {
   if (!p) { go(1); return; }
   const text = transcriptText();
   const out = JSON.parse(api.audit(p.pid, text, $("major").dataset.user ? $("major").value : "", chosenLabels().join("|")));
+  out.courses.forEach((c) => {           // keep the student's own choices (transfer) in the results view
+    const mine = COURSES.find((x) => x.keep && x.course.split("/").pop() === c.course.split("/").pop());
+    if (mine && isTransfer(mine)) c.source = "transfer";
+  });
   lastAudit = out;
   if (!$("major").dataset.user) $("major").value = out.major_subjects.join(", ");
   go(4);
@@ -411,6 +493,8 @@ function render(out) {
   const missing = reqs.filter((l) => l.status === "missing");
   if (upper && upper.status === "missing") missing.push({ ...upper, rule_text: "courses numbered 3000 or 4000 (any that fit your other requirements count too)" });
   const manual = reqs.filter((l) => l.status === "manual");
+  const checks = out.degree_checks || [];
+  const cn = (s) => checks.filter((c) => c.status === s).length;
   const used = chosenLabels();
   $("summary").innerHTML = `<div class="prog">${esc(out.program)} <span class="status">· ${esc(out.year)} calendar${used.length ? ` · ${esc(used.join(", "))}` : ""} · ${out.courses_read} courses</span></div>
     <div class="stat ${done >= need ? "good" : "mid"}"><div class="v">${done}<span class="status"> / ${need}</span></div><div class="l">credits done${ip ? ` (+${ip} in progress)` : ""}</div></div>
@@ -418,7 +502,9 @@ function render(out) {
     <div class="stat good"><div class="v">${n("met")}<span class="status"> / ${reqs.length}</span></div><div class="l">requirements complete${n("in_progress") ? ` · ${n("in_progress")} finishing this term` : ""}</div></div>
     <div class="stat ${missing.length ? "bad" : "good"}"><div class="v">${missing.length}</div><div class="l">still to do${manual.length ? ` · ${manual.length} to ask an advisor` : ""}</div></div>
     ${total ? `<div class="bar"><span class="b-done" style="width:${pct(done)}%"></span><span class="b-ip" style="width:${pct(ip)}%"></span></div>
-    <div class="legend">Green: credits passed. Amber: in progress.${upper ? ` Upper-level (3000/4000) credits: ${esc((upper.message || "").replace(/ credits done/, ""))}.` : ""}</div>` : ""}`;
+    <div class="legend">Green: credits passed. Amber: in progress.${upper ? ` Upper-level (3000/4000) credits: ${esc((upper.message || "").replace(/ credits done/, ""))}.` : ""}</div>` : ""}
+    ${checks.length ? `<div class="legend rulesline">Graduation rules: ${cn("met")} met${cn("missing") + cn("in_progress") ? ` · <b>${cn("missing") + cn("in_progress")} not met yet</b>` : ""}${cn("unknown") ? ` · ${cn("unknown")} need your grades` : ""}${cn("not_checked") ? ` · ${cn("not_checked")} not checked by this tool` : ""}. <a href="#rules">See them</a>.</div>` : ""}`;
+  renderRules(checks);
 
   // still to do (red)
   const what = (l) => {
@@ -434,9 +520,10 @@ function render(out) {
     return esc(l.message || "");
   };
   const todo = $("todo");
+  const ruleGaps = checks.filter((c) => ["missing", "in_progress", "unknown", "not_checked"].includes(c.status)).length;
   todo.classList.toggle("alldone", !missing.length && !manual.length);
   todo.innerHTML = (!missing.length && !manual.length)
-    ? `<h2>✓ Nothing missing</h2><p>Every requirement the checker can read is done${n("in_progress") ? " or in progress" : ""}. Confirm with your advisor before you apply to graduate.</p>`
+    ? `<h2>✓ No course requirement missing</h2><p>Every course requirement the checker can read is done${n("in_progress") ? " or in progress" : ""}.${ruleGaps ? ` ${ruleGaps} graduation rule${ruleGaps === 1 ? " still needs" : "s still need"} attention below.` : ""} Confirm with your advisor before you apply to graduate.</p>`
     : `<h2>✗ Still to do (${missing.length})</h2><ul>${missing.map((l) => `<li class="req-like"><div class="where">${esc(l.section)}${titleOf(l) !== l.section ? ` › ${esc(titleOf(l))}` : ""}</div>${what(l)}
          ${(l.items || []).filter((i) => i.state === "missing").slice(0, 3).map((i) => `<div class="links">${esc(i.course)}: ${courseLinks(i.course, i.credits)}</div>`).join("")}
          ${["bucket", "credits_from"].includes(l.kind) && (l.kind === "bucket" || (l.items || []).length > 3) ? `<div><button class="small link" data-elig="${esc(l.rule_id)}">See every course that counts</button></div><div class="elig hidden"></div>` : ""}</li>`).join("")}
@@ -447,7 +534,7 @@ function render(out) {
   $("done").innerHTML = `<h2>✓ Done (${n("met")})${n("in_progress") ? ` <span class="status">+ ${n("in_progress")} in progress</span>` : ""}</h2>
     <ul>${doneReqs.map((l) => {
       const courses = (l.items || []).filter((i) => i.state !== "missing").map(chip).join("") ||
-        (l.used || []).map((u) => `<span class="chip ${u.status === "passed" ? "done" : "in_progress"}">${u.status === "passed" ? "✓" : "◔"} ${esc(u.course)} <small>${esc(u.grade)}</small></span>`).join("");
+        (l.used || []).map(usedChip).join("");
       if (!courses) return "";      // a list of options the student didn't need (another part of the rule was used)
       return `<li class="${l.status === "in_progress" ? "ip" : ""}"><div class="where">${esc(l.section)}${titleOf(l) !== l.section ? ` › ${esc(titleOf(l))}` : ""}</div><div class="chips">${courses}</div></li>`;
     }).join("")}</ul>`;
@@ -455,6 +542,21 @@ function render(out) {
   $("sections").innerHTML = out.sections.map(sectionCard).join("");
   renderCategories();
   myCourses(out.courses);
+  $("resultslive").textContent = `Results: ${done} of ${need} credits done, ${missing.length} course requirement${missing.length === 1 ? "" : "s"} still to do, ${checks.length} graduation rules listed.`;
+}
+
+function renderRules(checks) {
+  const box = $("rules");
+  if (!checks.length) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const shown = checks.filter((c) => c.status !== "not_checked");
+  const unchecked = checks.filter((c) => c.status === "not_checked");
+  const row = (c) => `<li class="rule ${c.status}"><div class="req-head"><div class="req-title">${esc(c.title)}</div><span class="pill ${c.status}">${PILL[c.status] || c.status}</span></div>
+      <div class="req-note">${esc(c.message)}</div>${c.source && c.source !== c.message ? `<details class="src"><summary>Calendar wording</summary><div class="where">${esc(c.source)}</div></details>` : ""}</li>`;
+  box.innerHTML = `<h2>Graduation rules</h2>
+    <p class="hint">Rules that apply to the whole degree rather than to one requirement: grade point average, credits that must be taken at York, upper-level credits and minimum grades. Averages are estimates from the grades you entered; your official GPA is on your York record.</p>
+    <ul class="rules">${shown.map(row).join("")}</ul>
+    ${unchecked.length ? `<details class="unchecked"><summary><b>${unchecked.length} rule${unchecked.length === 1 ? "" : "s"} this tool doesn't check</b>: ask an advisor about ${unchecked.length === 1 ? "it" : "these"}</summary><ul class="rules">${unchecked.map(row).join("")}</ul></details>` : ""}`;
 }
 
 function sectionCard(s) {
@@ -488,9 +590,18 @@ function node(v, depth) {
 
 function chip(i) {
   const label = i.state === "done" ? "✓" : i.state === "in_progress" ? "◔" : "✗";
-  const via = i.via ? ` <small>via ${esc(i.via)}</small>` : "";
-  const tip = i.via ? (i.via_kind === "same" ? `${i.via} is cross-listed with ${i.course}` : `Counted as equivalent: ${i.via} is a course credit exclusion of ${i.course}. Confirm with an advisor.`) : i.title;
-  return `<span class="chip ${i.state}${i.via ? " equiv" : ""}" title="${esc(tip)}">${label} ${esc(i.course)}${i.grade ? ` <small>${esc(i.grade)}</small>` : ""}${via}</span>`;
+  const word = i.state === "done" ? "done" : i.state === "in_progress" ? "in progress" : "not done";
+  const via = i.via ? ` <small>${i.via_kind === "substitute" ? "by" : "via"} ${esc(i.via)}</small>` : "";
+  const tip = !i.via ? i.title
+    : i.via_kind === "same" ? `${i.via} is cross-listed with ${i.course}`
+    : i.via_kind === "substitute" ? `${i.via} together replace ${i.course} (the program's course substitutes table)`
+    : `Counted as equivalent: ${i.via} is a course credit exclusion of ${i.course}. Confirm with an advisor.`;
+  return `<span class="chip ${i.state}${i.via ? " equiv" : ""}" title="${esc(tip)}"><span aria-hidden="true">${label}</span><span class="sr">${word}:</span> ${esc(i.course)}${via}</span>`;
+}
+
+function usedChip(u) {
+  const ok = u.status === "passed";
+  return `<span class="chip ${ok ? "done" : "in_progress"}"><span aria-hidden="true">${ok ? "✓" : "◔"}</span><span class="sr">${ok ? "done" : "in progress"}:</span> ${esc(u.course)}</span>`;
 }
 
 function titleOf(l) {
@@ -502,7 +613,7 @@ function titleOf(l) {
 function leaf(l) {
   const st = l.status === "info" ? "met" : l.status;
   const title = titleOf(l);
-  const used = (l.used || []).map((u) => `<span class="chip ${u.status === "passed" ? "done" : "in_progress"}">${u.status === "passed" ? "✓" : "◔"} ${esc(u.course)} <small>${esc(u.grade)}</small></span>`).join("");
+  const used = (l.used || []).map(usedChip).join("");
   const browse = (l.kind === "bucket" && !["manual", "info"].includes(l.status)) || (l.kind === "credits_from" && (l.items || []).length > 4)
     ? `<button class="small" data-elig="${esc(l.rule_id)}">See every course that counts</button>` : "";
   const findBtn = browse + (["missing", "in_progress"].includes(st) && ["bucket", "credits_from"].includes(l.kind)
@@ -532,15 +643,18 @@ function leaf(l) {
 
 // ---------------------------------------------------------------- course links (timetable, Rate My Professors)
 const RMP_YORK = 1495;
+// York's timetable is per academic year (Fall/Winter starting in September, then the following Summer)
+const NOW = new Date();
+const TIMETABLE_AY = NOW.getMonth() >= 8 ? NOW.getFullYear() : NOW.getFullYear() - 1;
 function courseLinks(course, credits) {
   const m = /^(?:([A-Z]{2})\/)?([A-Z]{2,4}) (\d{4})/.exec(course || "");
   if (!m) return "";
   const [, fac, sj, cn] = m;
   const cr = Number(credits || 3).toFixed(2);
-  const tt = (ss) => `https://w2prod.sis.yorku.ca/Apps/WebObjects/cdm.woa/wa/crsq?fa=${fac || "SC"}&sj=${sj}&cn=${cn}&cr=${cr}&ay=2026&ss=${ss}`;
+  const tt = (ss) => `https://w2prod.sis.yorku.ca/Apps/WebObjects/cdm.woa/wa/crsq?fa=${fac || "SC"}&sj=${sj}&cn=${cn}&cr=${cr}&ay=${TIMETABLE_AY}&ss=${ss}`;
   return `<span class="links"><a href="${tt("FW")}" target="_blank" rel="noopener" title="Terms, sections and instructors on York's timetable">Fall/Winter timetable</a>
     <a href="${tt("SU")}" target="_blank" rel="noopener" title="Summer sections and instructors on York's timetable">Summer timetable</a>
-    <a href="https://www.ratemyprofessors.com/search/professors/${RMP_YORK}?q=" target="_blank" rel="noopener" title="Search York instructors on Rate My Professors (find the instructor's name on the timetable first)">Rate My Professors</a></span>`;
+    <a href="https://www.ratemyprofessors.com/search/professors/${RMP_YORK}?q=" target="_blank" rel="noopener" title="Opens a search of York instructors on Rate My Professors: find the instructor's name on the timetable first">Search Rate My Professors</a></span>`;
 }
 
 // ---------------------------------------------------------------- what counts where
@@ -620,15 +734,21 @@ function courseRows(list) {
 }
 
 function myCourses(courses) {
-  const rows = courses.map((c) => {
-    const failed = ["failed", "withdrawn", "no_credit"].includes(c.status);
-    const tags = failed ? `<span class="tagc fail">${{ failed: "Failed: doesn't count", withdrawn: "Withdrawn", no_credit: "NCR: doesn't count" }[c.status]}</span>`
-      : c.counted_in.length ? c.counted_in.map((t) => `<span class="tagc">${esc(t)}</span>`).join("")
+  const NOT = { failed: "Failed", withdrawn: "Withdrawn", no_credit: "No credit (NCR)", audit: "Audit", no_grade: "No grade yet" };
+  const counted = courses.filter((c) => !NOT[c.status]);
+  const notCounted = courses.filter((c) => NOT[c.status]);
+  const result = (c) => (c.source === "transfer" ? "Transfer credit" : c.status === "passed" ? "Passed" : "In progress");
+  const rows = counted.map((c) => {
+    const tags = c.counted_in.length ? c.counted_in.map((t) => `<span class="tagc">${esc(t)}</span>`).join("")
       : `<span class="tagc none">Not used by a requirement yet (counts toward total credits${c.level >= 3000 ? " and upper-level credits" : ""})</span>`;
-    return `<tr class="${!failed && !c.counted_in.length ? "unused" : ""}"><td><b>${esc(c.course)}</b></td><td>${esc(c.title)}</td><td>${esc(c.grade || "IP")}</td><td>${tags}</td></tr>`;
+    return `<tr class="${!c.counted_in.length ? "unused" : ""}"><th scope="row">${esc(c.course)}</th><td>${esc(c.title || (c.source === "transfer" ? "Transfer credit" : ""))}</td><td>${result(c)}</td><td>${tags}</td></tr>`;
   }).join("");
   $("mycourses").innerHTML = `<h2>Your courses and where each one counted</h2>
-    <table class="courses"><thead><tr><th>Course</th><th>Title</th><th>Grade</th><th>Counted toward</th></tr></thead><tbody>${rows}</tbody></table>`;
+    <div class="tablewrap"><table class="courses"><thead><tr><th scope="col">Course</th><th scope="col">Title</th><th scope="col">Result</th><th scope="col">Counted toward</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${notCounted.length ? `<h3 class="notcounted">Not counted (${notCounted.length})</h3>
+      <p class="hint">Failed, withdrawn and no-credit courses don't count toward any requirement. If you retake a course, only the latest attempt counts.</p>
+      <div class="tablewrap"><table class="courses"><thead><tr><th scope="col">Course</th><th scope="col">Title</th><th scope="col">Why</th></tr></thead><tbody>
+      ${notCounted.map((c) => `<tr><th scope="row">${esc(c.course)}</th><td>${esc(c.title)}</td><td><span class="tagc fail">${NOT[c.status]}</span></td></tr>`).join("")}</tbody></table></div>` : ""}`;
 }
 
 // ---------------------------------------------------------------- finder, course check, chat
@@ -686,6 +806,12 @@ async function ask() {
   if (!key) { addMsg("bot", "Add an Anthropic API key above to use the assistant. Everything else on this page works without it."); return; }
   $("question").value = "";
   addMsg("user", q);
+  if (chunksFor !== loadedYear) {
+    addMsg("tool", "loading the calendar text for search…");
+    const text = await fetch(`data/${yearInfo().slug}/chunks.json`, NOCACHE).then((r) => r.text());
+    api.set_chunks(text);
+    chunksFor = loadedYear;
+  }
   const spec = JSON.parse(api.agent_spec());
   chatMsgs.push({ role: "user", content: q });
   try {
@@ -729,7 +855,7 @@ document.addEventListener("click", (e) => {
   if (g) { e.preventDefault(); renderOptions(); go(+g.dataset.goto); }
 });
 document.querySelectorAll(".stepper li").forEach((li) => {
-  li.onclick = () => {
+  li.querySelector("button").onclick = () => {
     const n = +li.dataset.step;
     if (n === 1) go(1);
     else if (n === 2 && currentProgram()) toOptions();
@@ -760,6 +886,8 @@ document.addEventListener("paste", (e) => {
 });
 $("transcript").oninput = () => { clearTimeout(window._t); window._t = setTimeout(async () => { await engine(); previewText($("transcript").value); }, 500); };
 $("run").onclick = runAudit;
+$("traddbtn").onclick = addTransfer;
+$("trhave").onchange = () => $("trform").classList.toggle("hidden", !$("trhave").checked);
 $("sample").onclick = async () => {
   const ds = PROGS.find((p) => /^Data Science - Bachelor of Science - Honours$/.test(p.title));
   if (ds) selectProgram(ds.pid);
