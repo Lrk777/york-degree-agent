@@ -214,8 +214,19 @@ class Auditor:
             r.status, r.message = "info", n.text
             return
         if n.kind == "all_of":
-            got = self._take(pool, used_ids, lambda a: self._matches(a, n.courses), 1e9)
-            missing = [c.full for c in n.courses if not any(self.match_kind(a, c) is not None for a in got)]
+            # one attempt per listed course: the course itself first, then a cross-listed one, then an exclusion;
+            # passed before in progress. (Taking every matching attempt used to swallow, e.g., PSYC 3010 into
+            # "Required courses" because it is equivalent to PSYC 2030, which the student had already passed.)
+            got, missing = [], []
+            for c in n.courses:
+                cands = [a for a in pool if id(a) not in used_ids and a.status in ("passed", "in_progress")
+                         and self.match_kind(a, c) is not None]
+                cands.sort(key=lambda a: ({"": 0, "same": 1}.get(self.match_kind(a, c), 2), a.status != "passed"))
+                if cands:
+                    used_ids.add(id(cands[0]))
+                    got.append(cands[0])
+                else:
+                    missing.append(c.full)
             r.subs = {}
             for c in [c for c in n.courses if c.full in missing]:
                 sub = self.substitute_for(c, pool, used_ids)
