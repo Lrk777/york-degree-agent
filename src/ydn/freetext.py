@@ -196,15 +196,21 @@ def _strip_subclauses(t: str) -> tuple[str, list[str]]:
     """'..., including at least 6 credits at the 4000 level' / 'of which three credits must be at the
     2000 level or above' are extra conditions on part of the credits, not on the whole rule."""
     notes = []
-    for pat in (r",?\s*(?:normally )?including at least [^.;]*", r",?\s*of which [^.;]*", r",?\s*with no more than [^.;]*"):
+    # "Credits outside the major may be used to fulfil upper-level credits." is a permission about another
+    # requirement, not a level filter on this one (reading it as one told students they needed 18 upper-level
+    # credits outside the major).
+    for pat in (r"[.;,]?\s*[^.;]*\bmay (?:also )?(?:be used|be applied|count|be counted) (?:to|toward|towards|for)\b[^.;]*",
+                r",?\s*(?:normally )?including at least [^.;]*", r",?\s*of which [^.;]*", r",?\s*with no more than [^.;]*"):
         for m in re.finditer(pat, t):
-            notes.append(m.group(0).strip(" ,"))
+            notes.append(m.group(0).strip(" ,.;"))
         t = re.sub(pat, " ", t)
     return t, notes
 
 
 def _levels(text: str) -> Optional[set[int]]:
     t = text.lower()
+    # "at the 3000 level or 4000 level" / "3000-level or at the 4000-level" -> "at the 3000 or 4000 level"
+    t = re.sub(r"(\d000)[- ]levels?,? (or|and) (?:at the )?(\d000)", r"\1 \2 \3", t)
     if re.search(r"\bany level\b", t):
         return None
     m = re.search(r"at the ([0-9#,/&\s]*(?:(?:or|and)[0-9#,/&\s]*)*)-?\s*levels?\b(\s*or (?:above|higher))?", t)
