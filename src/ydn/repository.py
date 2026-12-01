@@ -17,7 +17,7 @@ QUERIES = {
     "equivalences": "SELECT course_full, other_course_full, kind FROM ref.course_equivalence "
                     "WHERE year_code = %(year)s ORDER BY 1, 2, 3",
     "subjects": "SELECT subject_code, description FROM ref.subject WHERE year_code = %(year)s ORDER BY 1",
-    "programs": "SELECT kuali_pid, program_code, title, faculty_name, credential FROM ref.program "
+    "programs": "SELECT kuali_pid, program_code, title, faculty_name, credential, policy FROM ref.program "
                 "WHERE year_code = %(year)s ORDER BY title",
     "requirements": "SELECT kuali_pid, node_no, parent_node_no, position, kind, mode, label, rule_id, credits, rule_text "
                     "FROM ref.requirement WHERE year_code = %(year)s ORDER BY kuali_pid, node_no",
