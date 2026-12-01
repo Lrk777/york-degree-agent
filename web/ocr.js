@@ -8,9 +8,17 @@ const OCR = (() => {
   let worker = null;
   let onProgress = () => {};
 
+  // Outside libraries are pinned to an exact version and checked against a hash (Subresource Integrity):
+  // if the CDN ever served different code, the browser would refuse to run it.
+  const SRI = {
+    "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js": "sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F",
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js": "sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e",
+  };
+
   function loadScript(src) {
     return new Promise((ok, bad) => {
       const s = document.createElement("script");
+      if (SRI[src]) { s.integrity = SRI[src]; s.crossOrigin = "anonymous"; }
       s.src = src;
       s.onload = ok;
       s.onerror = () => bad(new Error("could not load " + src));
