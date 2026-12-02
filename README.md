@@ -12,6 +12,10 @@ check what was read, and see:
 - **equivalent courses**: a cross-listed course or a course credit exclusion fills the requirement, marked so you
   can confirm it (e.g. EECS 1028 for MATH 1019)
 - **where you stand**: every requirement marked done, in progress, still needed, or *ask an advisor*
+- **graduation rules**: the program-wide rules from the calendar (grade point average to graduate and to
+  continue, credits taken at York, upper-level credits, minimum grades), with your estimated average if you
+  enter letter grades; rules the tool can't read are listed as *not checked*, never skipped
+- **transfer credits**: courses from another school, AP, IB or A-levels, including generic credit like `ECON 1XXX`
 - **which courses count**: for each open requirement, real courses from any faculty or subject code, why
   each one counts, whether you meet the prerequisites, and whether it also
   helps another requirement (e.g. a 3000-level elective that also fills upper-level credits)
@@ -56,9 +60,9 @@ York Courses Website (2026–27 term offerings)                                 
 | `agent.py`, `webapi.py` | Tool-using assistant (4 tools) and the JSON API the page calls |
 | `export.py` | Per-year JSON for the page, plus a **coverage report**: share of all program rules the engine can check |
 
-## Platform (v1, in progress on branch `platform-v1`)
+## Platform (v1)
 
-The same engine is being moved behind a real backend so it can serve many students at once and be handed over:
+The same engine also runs behind a backend, so it can serve many students at once and be handed over:
 
 | Layer | What |
 |---|---|
@@ -69,8 +73,8 @@ The same engine is being moved behind a real backend so it can serve many studen
 | CI | lint, unit, integration against Postgres, API contract tests, image build, 500-user load test with a p95 budget |
 | Docs | [architecture](docs/architecture.md), [ADRs](docs/adr), [runbook](docs/runbook.md), [contributing](CONTRIBUTING.md) |
 
-Run it: `docker compose up --build`, then open http://localhost:8080/docs. Hosting isn't chosen yet; the live page
-still runs the engine in the browser.
+Run it: `docker compose up --build`, then open http://localhost:8080/docs. The backend is not hosted; the live page
+runs the same engine in the browser, so no server ever holds a student's grades.
 
 ## Transcript reader: how it was tested
 
@@ -85,6 +89,15 @@ NCR, summer, transfer credit, in-progress) in 12 layouts, with an answer key, th
 
 The `Check what we read` table lets the student fix anything before the check runs.
 
+## How a release is checked
+
+Every change runs CI (lint, unit tests including real calendar sentences, Postgres integration, API image, a
+500-user load test). Changes to how rules are read are also checked against every program in every calendar
+year before release: the old and new engines run the same test students (an empty record, a typical one, and a
+messy one with transfer credit, a repeat, a failure, a withdrawal, NCR and unknown codes), every page function
+is called, and the differences are reviewed by hand. That check found and stopped a crash on 4 programs in
+December 2026. Results: [evaluation](docs/evaluation-2026-12-01.md).
+
 ## Privacy
 
 The transcript is read inside the browser tab. Student numbers, names, emails and addresses are removed
@@ -93,13 +106,16 @@ Anthropic, using the student's own key. Tests use made-up students.
 
 ## Limits (honest list)
 
-- General-education *approved lists* (e.g. Faculty of Health, LA&PS categories) aren't loaded yet, so those
-  rules show *ask an advisor*.
+- **Accuracy hasn't been measured against real advisor audits.** "Checked automatically" means the tool could
+  read the rule, not that the answer is right. Confirm with your advisor before you enrol or apply to graduate.
+- Some rules can't be read automatically (unusual wording, rules that depend on your minor, averages within the
+  major or a certificate, enrolment rules). They are listed as *ask an advisor* or *not checked*.
+- Averages are estimates from the letter grades you type in; your official GPA is on your York record.
 - Minors and double majors: the second program isn't combined yet.
 - Prerequisites with non-course conditions ("24 credits completed", "permission of the instructor") are
   shown for a human check.
-- Transfer credit is read (including generic credit like `ECON 1XXX`), but petitions and residency rules
-  aren't modelled.
+- Transfer credit is read (including generic credit like `ECON 1XXX`) and counted against residency, but
+  petitions and course substitutions granted to you personally aren't known to the tool.
 - Term offerings and instructors aren't shown in the page. York's Courses Website sits behind bot protection,
   and the pipeline doesn't try to get around it, so each course links to its York timetable page (Fall/Winter
   and Summer) and to Rate My Professors instead.

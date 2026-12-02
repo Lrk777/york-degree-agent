@@ -60,7 +60,11 @@ function fetchYear(slug) {
   if (!yearData[slug]) {
     const base = `data/${slug}/`;
     // chunks.json (calendar text, ~2 MB) is only for the optional AI chat: fetched when the chat is first used
-    yearData[slug] = Promise.all(["courses.json", "programs.json"].map((f) => fetch(base + f, NOCACHE).then((r) => r.text())));
+    yearData[slug] = Promise.all(["courses.json", "programs.json"].map((f) => fetch(base + f, NOCACHE).then((r) => {
+      if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`);
+      return r.text();
+    })));
+    yearData[slug].catch(() => { delete yearData[slug]; });   // a failed download can be retried
   }
   return yearData[slug];
 }
@@ -76,7 +80,7 @@ async function boot() {
   setYearPrograms();
   showCoverage();
   fetchYear(yearInfo().slug);
-  progress(15, "Starting the checker (first visit takes about 15 seconds; pick your program meanwhile)…");
+  progress(15, "Starting the checker (usually 5–15 seconds on a first visit; pick your program meanwhile)…");
   try {
     py = await loadPyodide();
     progress(55, "Loading the rules engine…");
@@ -94,10 +98,16 @@ async function prepareYear() {
   if (!api) return;
   const y = yearInfo();
   if (loadedYear === y.year) return;
-  progress(75, `Loading the ${y.year} calendar (${y.courses.toLocaleString()} courses)…`);
-  const [courses, programs] = await fetchYear(y.slug);
-  const rules = await fetch("data/rules.json", NOCACHE).then((r) => r.text());
-  api.load_year(y.year, courses, programs, rules, "[]");
+  const own = y.courses - (y.from_other_years || 0);
+  progress(75, `Loading the ${y.year} calendar (${own.toLocaleString()} courses)…`);
+  try {
+    const [courses, programs] = await fetchYear(y.slug);
+    const rules = await fetch("data/rules.json", NOCACHE).then((r) => { if (!r.ok) throw new Error(`rules.json: HTTP ${r.status}`); return r.text(); });
+    api.load_year(y.year, courses, programs, rules, "[]");
+  } catch (e) {
+    progress(75, `Could not load the ${y.year} calendar (${e.message || e}). Check your connection and pick the year again, or refresh the page.`);
+    return;
+  }
   chunksFor = null;
   loadedYear = y.year;
   progress(100, `Ready: ${y.year} calendar loaded.`);
