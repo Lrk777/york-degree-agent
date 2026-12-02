@@ -283,3 +283,11 @@ def test_upper_level_note_in_the_major_does_not_hide_the_degree_rule():
         TREE = saved
     upper = [c for c in out["degree_checks"] if c["id"].startswith("upper")]
     assert len(upper) == 1 and "of 36" in upper[0]["message"]
+
+
+def test_subject_rubric_note_is_not_an_upper_level_rule_in_any_case():
+    # found by the live sweep: note_kind lower-cased the text, so "from SOSC" slipped past and the audit crashed
+    from ydn.audit import note_kind
+    s = ("Students are required to take a minimum of 6.00 credits from SOSC at the 3000 level or above "
+         "required for your program.")
+    assert note_kind(s) != "upper_level"
