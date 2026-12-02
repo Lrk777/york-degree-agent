@@ -386,18 +386,28 @@ def _norm_levels(t: str) -> str:
     return re.sub(r"(\d000)[- ]levels?,? (or|and) (?:at the )?(\d000)[- ]levels?", r"\1 or \3 level", t)
 
 
+# wording that makes an upper-level sentence about part of the degree (the major, a certificate, a teaching
+# subject, credits on top of another rule, a listed requirement row), not the whole degree
+_NOT_WHOLE_DEGREE = re.compile(r"\b(major|minor|within the|of the \d+ [a-z]+ credits|additional|certificate|teaching|"
+                               r"subject area|of these|total of \d+ credits|from the following types of courses)\b")
+
+
 def _upper_level_rule(t: str) -> Optional[tuple[float, float]]:
-    """(credits at 3000/4000, of which at 4000) for a whole-degree upper-level note, else None.
+    """(credits at 3000/4000, of which at 4000) for a whole-degree upper-level sentence, else None.
     Subject- or major-specific versions ("within the 42 biology credits ...") are not whole-degree rules."""
-    t = _norm_levels(t.lower())
-    if re.search(r"\b(major|minor|within the|of the \d+ [a-z]+ credits)\b", t) or find_codes(t.upper()):
+    if re.search(r"\bfrom [A-Z]{3,4}\b", t):          # "6.00 credits from SOSC ...": a subject rule
         return None
-    m = (re.search(r"(\d+) credits?\b[^.;]*?\bat the 3000 or 4000 level", t)
-         or re.search(r"(\d+) credits?\b[^.;]*?\bat the 3000[- ]level or (?:above|higher)", t))
-    if not m:
+    t = _norm_levels(t.lower())
+    if _NOT_WHOLE_DEGREE.search(t) or find_codes(t.upper()):
+        return None
+    num = r"(?<![\d.])(\d+)(?:\.\d+)?"
+    m = (re.search(num + r" credits?\b[^.;]*?\bat the 3000 or 4000 level", t)
+         or re.search(num + r" credits?\b[^.;]*?\bat the 3000[- ]level or (?:above|higher)", t))
+    if not m or float(m.group(1)) < 6:
         return None
     m4 = (re.search(r"(?:including|of which) at least (\d+)(?: credits?)?[^.;]{0,30}? at the 4000[- ]level", t)
-          or re.search(r"at least (\d+) (?:credits? )?(?:of which )?(?:must be )?at the 4000[- ]level", t))
+          or re.search(r"(?:at least|no fewer than|a minimum of) (\d+) (?:credits? )?(?:of which )?(?:must be )?"
+                       r"(?:taken )?at the 4000[- ]level", t))
     return float(m.group(1)), float(m4.group(1)) if m4 else 0.0
 
 
@@ -433,8 +443,9 @@ def _sentences(text: str) -> list[str]:
     return [x.strip() for x in re.split(r"(?<=[.;])\s+(?=[A-Z])", text or "") if x.strip()]
 
 
-_SUBSET = re.compile(r"in these courses|required for the certificate|for the certificate|in the \d+ (?:york university )?"
+_SUBSET = re.compile(r"in these courses|certificate|in the \d+ (?:york university )?"
                      r"credits|major grade point|in (?:the|their) major|co-registration|over the \d+", re.I)
+_MAJOR_AVG = re.compile(r"major (?:grade point )?average|cumulative major average|average in (?:the|their) major", re.I)
 
 
 def _overall_gpa(sentence: str) -> Optional[float]:
@@ -455,10 +466,14 @@ def _progression_table(text: str) -> list[tuple[int, int, float]]:
     'YEAR CUMULATIVE OVERALL AVERAGE 1 4.00 2 4.25 3 4.80 4 5.00' (Science; York's credit bands per year),
     'Fewer than 24 - 4.00 Fewer than 54 - 4.25 Fewer than 84 4.50 4.80 At least 84 5.00 5.00' (Glendon: major
     and overall columns; the overall one is used)."""
-    rows = [(int(a), int(b), float(c)) for _, a, b, c in
-            re.findall(r"\b([1-4])\s+(\d+)\s*(?:to|-|–)\s*(\d+)\s+(\d\.\d{1,2})", text)]
-    rows += [(int(a), 10 ** 6, float(b)) for _, a, b in
-             re.findall(r"\b([1-4])\s+(\d+)\s*(?:or more|\+)\s+(\d\.\d{1,2})", text)]
+    g = r"(\d\.\d{1,2})(?:\s+(\d\.\d{1,2}))?"         # one GPA column, or major + overall (the last is overall)
+    last = lambda a, b: float(b or a)
+    rows = [(int(lo), int(hi), last(a, b)) for _, lo, hi, a, b in
+            re.findall(r"\b([1-4])\s+(\d+)\s*(?:to|-|–)\s*(\d+)\s+" + g, text)]
+    rows += [(int(lo), 10 ** 6, last(a, b)) for _, lo, a, b in
+             re.findall(r"\b([1-4])\s+(\d+)\s*(?:or more|\+)\s+" + g, text)]
+    rows += [(0, int(n) - 1, last(a, b)) for _, n, a, b in
+             re.findall(r"\b([1-4])\s+fewer than\s+(\d+)\s+" + g, text, re.I)]
     if rows:
         return sorted(rows)
     m = re.search(r"\b1\s+(\d\.\d{1,2})\s+2\s+(\d\.\d{1,2})\s+3\s+(\d\.\d{1,2})\s+4\s+(\d\.\d{1,2})", text)
@@ -504,6 +519,9 @@ def degree_checks(policy: dict, result: Result, attempts) -> list[dict]:
     notes = [r.node for r in _iter(result) if r.node.kind == "note" and r.status != "not_chosen"]
     for n in notes:
         kind = note_kind(n.text)
+        section = n.rule_id.split(":")[0] if ":" in n.rule_id else ""
+        if kind == "upper_level" and section and not re.search(r"upper|degree|general|graduat|program|total", section, re.I):
+            kind = "binding"           # an upper-level rule inside the major (or another part): not the whole degree
         if kind == "upper_level" and not has_upper_node:
             need3, need4 = _upper_level_rule(n.text)
             out.append(_upper_check(f"upper:{n.rule_id}", need3, need4, passed, ip, n.text))
@@ -545,6 +563,10 @@ def degree_checks(policy: dict, result: Result, attempts) -> list[dict]:
     for sent in _sentences(grad):
         low = sent.lower()
         need = _overall_gpa(sent)
+        if _MAJOR_AVG.search(sent):
+            out.append(_check("policy:graduation-major-average", "Average in the major (not checked)", "not_checked",
+                              "This program also sets a minimum average in the major, which this tool doesn't "
+                              "calculate. Ask an advisor.", sent))
         if need is not None and not gpa_done:
             gpa_done = True
             title = f"Grade point average to graduate ({need:.2f})"
@@ -584,7 +606,7 @@ def degree_checks(policy: dict, result: Result, attempts) -> list[dict]:
                 out.append(_check("gpa:continuing", title, "met" if gpa >= need else "missing",
                                   f"With {earned:g} credits earned you need at least {need:.2f}; your estimated "
                                   f"average is {gpa:.2f}. If it's below, ask an advisor about academic standing.", cont))
-        if re.search(r"major (?:grade point )?average|cumulative major average|average in (?:the|their) major", cont, re.I):
+        if _MAJOR_AVG.search(cont):
             out.append(_check("policy:major-average", "Average in the major (not checked)", "not_checked",
                               "This program also sets a minimum average in the major, which this tool doesn't "
                               "calculate. Ask an advisor.", cont))
