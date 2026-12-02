@@ -27,3 +27,25 @@ this?"). Students were synthetic; every result was checked against the official 
 * An answer key of real, anonymised audits from advisors (the only way to measure correctness).
 * A full-calendar load test; WCAG 2.0 AA audit with a screen reader; a privacy review by York.
 * Averages within the major, certificate GPAs and enrolment rules are listed as not checked.
+
+## Release check, 2 December 2026
+
+Run on the live site with the deployed engine and data.
+
+* **Every program, every calendar year:** 4,974 programs (FW22/23 865, FW23/24 1,170, FW24/25 986, FW25/26 986,
+  FW26/27 967), 0 errors. Each program was checked with three made-up students (an empty record, a typical
+  record, and a messy one with transfer credit, a repeated course, a failure, a withdrawal, NCR, an in-progress
+  course and unknown codes), and every function the page calls was exercised (stream options, reading the
+  courses, the check, the advisor summary, the "what counts where" list; course lists, stream suggestion and
+  "does it count" on every tenth program).
+* **Rules the tool can't list courses for** (it answers "ask an advisor" instead of guessing): 105 of the
+  ~500 first general requirements sampled.
+* **Speed:** about 0.1–0.2 s of engine time per program for the three students together; the slowest single
+  step a student waits for is about 0.6 s (the full course list for a broad elective rule).
+* **Page load:** ready in 5.6 s with a warm browser cache; about 6 s on a first visit on a fast connection
+  (all downloads took 0.8 s); the page says 5–15 seconds. Pyodide startup (about 2 s) and reading the
+  calendar (about 1.2 s) are the main costs.
+* **Failure handling:** a failed calendar download now shows what failed and recovers when the year is
+  picked again (tested on the live page by blocking one download).
+* **Crash found and fixed before release:** the rule-reading changes crashed on 4 programs ("6.00 credits
+  from SOSC … at the 3000 level or above"); fixed in #4 and re-checked.
