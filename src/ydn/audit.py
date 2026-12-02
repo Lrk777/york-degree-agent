@@ -373,7 +373,7 @@ _ADVICE = re.compile(r"\b(strongly )?recommended\b|\bit is advised\b|\bencourage
 def note_kind(text: str) -> str:
     """'upper_level' / 'min_grade' when degree_checks can check it, 'binding' when it can't, else 'info'."""
     t = (text or "").lower()
-    if _upper_level_rule(t):
+    if _upper_level_rule(text or ""):     # original case: the subject-rubric check ("from SOSC") needs capitals
         return "upper_level"
     if re.search(r"minimum grade of [a-e][+]?", t) and find_codes(text):
         return "min_grade"
@@ -522,8 +522,9 @@ def degree_checks(policy: dict, result: Result, attempts) -> list[dict]:
         section = n.rule_id.split(":")[0] if ":" in n.rule_id else ""
         if kind == "upper_level" and section and not re.search(r"upper|degree|general|graduat|program|total", section, re.I):
             kind = "binding"           # an upper-level rule inside the major (or another part): not the whole degree
-        if kind == "upper_level" and not has_upper_node:
-            need3, need4 = _upper_level_rule(n.text)
+        rule = _upper_level_rule(n.text) if kind == "upper_level" else None
+        if rule and not has_upper_node:
+            need3, need4 = rule
             out.append(_upper_check(f"upper:{n.rule_id}", need3, need4, passed, ip, n.text))
             has_upper_node = True
         elif kind == "min_grade":
