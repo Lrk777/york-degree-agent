@@ -291,3 +291,17 @@ def test_subject_rubric_note_is_not_an_upper_level_rule_in_any_case():
     s = ("Students are required to take a minimum of 6.00 credits from SOSC at the 3000 level or above "
          "required for your program.")
     assert note_kind(s) != "upper_level"
+
+
+def test_nested_heading_blocks_are_read():
+    # real FW23/24 Computer Science BSc Honours structure: "Program Core" > description > rules. The old parser
+    # read only a heading block's direct rules, so the whole core (EECS 1001 ... 3101) was missing.
+    from pathlib import Path
+    from ydn.reqparse import parse_requirements
+    html = (Path(__file__).parent / "fixtures" / "nested_group_header.html").read_text()
+    tree = parse_requirements(html)
+    codes = {getattr(c, "full", str(c)) for n in tree.walk() for c in (n.courses or [])}
+    for want in ("EECS1001", "EECS1012", "EECS1015", "EECS1019", "EECS2030", "EECS3101", "MATH2030", "EECS3000"):
+        assert any(want in x.replace(" ", "").replace("/", "") for x in codes), (want, codes)
+    labels = {n.label for n in tree.walk()}
+    assert "Program Core" in labels
