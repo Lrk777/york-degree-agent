@@ -86,14 +86,29 @@ def _group_from_li(li: Tag, label: str) -> Optional[Node]:
     return g
 
 
+def _parse_div(div: Tag, label: str = "") -> list[Node]:
+    """A heading block: its own header span, then rules and, sometimes, further heading blocks.
+    Kuali nests them, e.g. "Program Core" > "The program core is defined as ..." > the rules (Computer
+    Science BSc). Reading only the block's direct rules used to drop everything one level down."""
+    hdr = div.find("span", class_=re.compile(r"rules_groupHeader"), recursive=False)
+    own = _clean(hdr.get_text(" ")) if hdr else ""
+    # a short header names the block; a long one is a description of the block named above it
+    if own and (not label or len(own) <= 60):
+        label = own
+    out: list[Node] = []
+    for child in div.find_all(["div", "li"], recursive=False):
+        if child.name == "div":
+            out.extend(_parse_div(child, label))
+        else:
+            out.append(_parse_li(child, label))
+    return out
+
+
 def _parse_list(ul: Tag) -> list[Node]:
     out: list[Node] = []
     for child in ul.find_all(["div", "li"], recursive=False):
         if child.name == "div":
-            hdr = child.find("span", class_=re.compile(r"rules_groupHeader"), recursive=False)
-            label = _clean(hdr.get_text(" ")) if hdr else ""
-            for li in child.find_all("li", recursive=False):
-                out.append(_parse_li(li, label))
+            out.extend(_parse_div(child))
         else:
             out.append(_parse_li(child, ""))
     return [n for n in out if n is not None]
