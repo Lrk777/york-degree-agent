@@ -305,3 +305,26 @@ def test_nested_heading_blocks_are_read():
         assert any(want in x.replace(" ", "").replace("/", "") for x in codes), (want, codes)
     labels = {n.label for n in tree.walk()}
     assert "Program Core" in labels
+
+
+def test_embedded_rule_sets_and_course_count_rules_are_read():
+    # FW22/23 LA&PS general education is one rule that embeds the whole shared rule set ("Met the following
+    # conditions: General Education - LA&PS"); it used to become one unread note. "Completed at least 1
+    # courses from the following" and "Completed all courses from the following" used to be notes too.
+    from pathlib import Path
+    from ydn.reqparse import parse_requirements
+    html = (Path(__file__).parent / "fixtures" / "embedded_rule_set.html").read_text()
+    tree = parse_requirements(html)
+    assert [g.label for g in tree.children] == ["General Education", "Major Requirements"]   # no empty extra sections
+    nodes = list(tree.walk())
+    assert not [n for n in nodes if n.kind == "note"]
+    cf = [n for n in nodes if n.kind == "credits_from"]
+    assert sorted(n.credits for n in cf) == [6, 9]
+    assert {c.full for n in cf for c in n.courses} == {"SC/NATS 1500", "SC/NATS 1610", "AP/ADMS 1777",
+                                                         "AP/ANTH 1120", "AP/HUMA 1100"}
+    assert len({n.rule_id for n in nodes if n.rule_id}) == len([n for n in nodes if n.rule_id])   # ids stay unique
+    assert any(n.label == "General Education - LA&PS" for n in nodes)
+    pick = [n for n in nodes if n.kind == "group" and n.mode == "1" and n.rule_id.endswith(":A")][0]
+    assert [c.courses[0].full for c in pick.children] == ["HH/KINE 1700", "HH/KINE 1710"]
+    allc = [n for n in nodes if n.kind == "all_of" and n.rule_id == "Major Requirements:B"][0]
+    assert [c.full for c in allc.courses] == ["SC/MATH 1013"]
