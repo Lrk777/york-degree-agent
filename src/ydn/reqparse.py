@@ -16,6 +16,9 @@ Leaf rules seen in the 2025-26 calendar:
            (free text such as non-science or electives; rules/*.yaml turns it into a filter)
   "A minimum of N credits must be at the 3000 level ..."  -> upper_level
   "As required for an overall total of at least N credits" -> total
+  "Completed all courses from the following: <courses>"   -> all_of
+  "Completed at least N courses from the following: ..."  -> choose-N group of one-course rules
+  "Met the following conditions: <embedded rule set>"     -> group holding the embedded set's rules
   anything else                                           -> note
 """
 from __future__ import annotations
@@ -43,6 +46,11 @@ def _leaf(li: Tag, label: str) -> Node:
     linked = [find_codes(_clean(a.get_text(" "))) for a in res.find_all("a")]
     courses = [c[0] for c in linked if c] or find_codes(text)
 
+    if re.match(r"Met the following conditions", text, re.I):
+        g = _embedded_rules(res, label, rid)
+        if g is not None:
+            return g
+
     m = re.match(r"Passed the following", text, re.I)
     if m:
         return Node("all_of", label, rid, courses=courses, text=text,
@@ -64,6 +72,16 @@ def _leaf(li: Tag, label: str) -> Node:
         if courses and not generic:
             return Node("credits_from", label, rid, credits=float(m.group(1)), courses=courses, text=text)
         return Node("bucket", label, rid, credits=float(m.group(1)), text=rest or text)
+    m = re.match(r"Completed all courses from the following", text, re.I)
+    if m and courses:
+        return Node("all_of", label, rid, courses=courses, text=text, credits=sum(c.credits or 0 for c in courses))
+    m = re.match(r"Completed at least (\d+) courses? from the following", text, re.I)
+    if m and courses:
+        # "n of these courses": a choose-n group of one-course rules, the same shape as
+        # "Complete 1 of the following" > "Passed the following: <course>"
+        return Node("group", label, rid, mode=m.group(1), text=text,
+                    children=[Node("all_of", "", f"{rid}.{i + 1}", courses=[c], text=c.full,
+                                   credits=c.credits or 0) for i, c in enumerate(courses)])
     m = re.search(rf"minimum of {_NUM} credits must be at the (\d)000 level", text, re.I)
     if m:
         return Node("upper_level", label, rid, credits=float(m.group(1)), text=text)
@@ -71,6 +89,38 @@ def _leaf(li: Tag, label: str) -> Node:
     if m:
         return Node("total", label, rid, credits=float(m.group(1)), text=text)
     return Node("note", label, rid, text=text)
+
+
+def _embedded_rules(res: Tag, label: str, rid: str) -> Optional[Node]:
+    """"Met the following conditions: <General Education - LA&PS>" embeds a whole shared rule set (its own
+    sections, groups and rules) inside one rule. Read each embedded set like a calendar section, so its
+    rules are checked instead of the whole set becoming one unread note (FW22/23 general education)."""
+    # the embedded sets themselves, not the course-set boxes nested inside them
+    top = [s for s in res.find_all("section")
+           if not any(p.name == "section" for p in s.parents if p is not res and res in p.parents)]
+    if not top:
+        return None
+    g = Node("group", label=label, rule_id=rid, mode="all")
+    for sec in top:
+        header = sec.find("header")
+        title = ""
+        if header:
+            t = header.find(attrs={"data-test": "courseSetTitle"})
+            title = _clean((t or header).get_text(" ").replace("arrow_drop_down", ""))
+        sub = Node("group", label=title, mode="all")
+        for ul in sec.find_all("ul"):
+            li = ul.find_parent("li")
+            if li is None or sec not in li.parents:      # this set's top-level lists only
+                sub.children.extend(_parse_list(ul))
+        if sub.children:
+            g.children.append(sub)
+    if not g.children:
+        return None
+    # the embedded set has its own rule ids ("A.1", "B.1"): keep them unique under this rule
+    for n in g.walk():
+        if n is not g and n.rule_id:
+            n.rule_id = f"{rid}/{n.rule_id}"
+    return g
 
 
 def _group_from_li(li: Tag, label: str) -> Optional[Node]:
@@ -129,6 +179,8 @@ def parse_requirements(html: str) -> Node:
     soup = BeautifulSoup(html or "", "html.parser")
     root = Node("group", label="Program", mode="all")
     for sec in soup.find_all("section"):
+        if sec.find_parent("li") is not None:     # a course-set box or embedded rule set inside a rule
+            continue
         h2 = sec.find("h2")
         name = _clean(h2.get_text(" ")) if h2 else "Requirements"
         total = None
