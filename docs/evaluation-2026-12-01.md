@@ -49,3 +49,35 @@ Run on the live site with the deployed engine and data.
   picked again (tested on the live page by blocking one download).
 * **Crash found and fixed before release:** the rule-reading changes crashed on 4 programs ("6.00 credits
   from SOSC … at the 3000 level or above"); fixed in #4 and re-checked.
+
+## Completeness check and fixes, 4–8 December 2026
+
+A student reported that the checker "doesn't work for all programs". The 2 December release check only looked
+for crashes, so it could not see rules that were silently missing. A completeness check was added: every course
+code linked in York's requirement pages (read from the calendar API at 1 request/second) must appear in the
+published data, either in a rule the checker evaluates or in a note it shows as "not checked".
+
+**What it found and what was fixed**
+
+| # | Problem | Scale | Fix |
+|---|---|---|---|
+| #8 | A heading block inside another heading block was skipped (e.g. Computer Science BSc Honours: "Program Core" › description › rules, so the whole core was missing). | 120 of 1,168 FW23/24 program versions in 44 programs; 412 program versions over 5 years got courses back (10,210 course entries). | Heading blocks are read at any depth. |
+| #9 | "Met the following conditions: General Education - LA&PS" embeds a whole shared rule set in one rule; it became one unread note. "Completed all / at least N courses from the following" were notes too. | 1,644 program versions over 5 years got courses back into checked rules (317,092 course entries), e.g. LA&PS general education in FW22/23 and FW24/25–FW26/27, Engineering and Biochemistry course lists in FW23/24. | Embedded rule sets are read like calendar sections; the two course-count rules become an all-of rule and a choose-N group. |
+| #10 | Program pages were cached forever, so York's later edits to published calendars never reached the site. | 6 FW22/23 programs differed from York's current pages. | Program pages are re-read on every build (about 155 requests per year); 4 of the 6 now match; the other 2 were changing on York's side during the check. |
+
+**Final check on the live site (8 December 2026, data built 2026-12-08)**
+
+* **Nothing lost:** old and new parsers run on the same York pages for all 4,975 program versions: 0 course
+  codes lost.
+* **Completeness:** 532,323 linked course codes; 519,801 (97.6%) are in rules the checker evaluates
+  (FW22/23 98.1%, FW23/24 93.3%, FW24/25 98.2%, FW25/26 98.8%, FW26/27 98.8%); 12,492 (2.3%) are in notes shown as
+  "not checked" (mostly "not taken any of the following" exclusions and "minimum grade of C+ in at least one of"
+  rules); 30 (under 0.01%) are missing: zero-level practicum codes such as HH/PKIN 0761 in two certificates,
+  which the course-code reader does not accept.
+* **Every program, every year:** 4,974 programs × 3 test students = 14,922 checks, plus stream options, the
+  "what counts where" list and the advisor summary for each: 0 errors. Engine time per check (sample of
+  540 programs, no other load): median 19 ms, 95th percentile under 40 ms, slowest 150 ms.
+* **Spot checks:** Computer Science BSc Honours (FW23/24) now lists the program core still to take (EECS 1019,
+  1022, 2001, 2021, 2031, 2101, 3101, 3311, MATH 1090, 1310); Economics BA (FW22/23) now checks LA&PS general
+  education (NATS 6 of 6 credits, social science 6 of 9).
+* **Page load:** ready in 5.8 s.
