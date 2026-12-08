@@ -77,11 +77,11 @@ class KualiClient:
     def catalogs(self, refresh=False):
         return self.get(f"{BASE}/public/catalogs", refresh)
 
-    def programs(self, catalog_id):
-        return self.get(f"{BASE}/programs/{catalog_id}")
+    def programs(self, catalog_id, refresh=False):
+        return self.get(f"{BASE}/programs/{catalog_id}", refresh)
 
-    def program(self, catalog_id, pid):
-        return self.get(f"{BASE}/program/{catalog_id}/{pid}")
+    def program(self, catalog_id, pid, refresh=False):
+        return self.get(f"{BASE}/program/{catalog_id}/{pid}", refresh)
 
     def courses(self, catalog_id):
         return self.get(f"{BASE}/courses/{catalog_id}")
