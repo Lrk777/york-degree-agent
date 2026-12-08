@@ -92,6 +92,18 @@ def test_full_sync_is_idempotent(tmp_path):
     assert tree["children"][0]["label"] == "General Education"
 
 
+def test_program_pages_are_reread_on_every_sync(tmp_path):
+    # York edits requirements inside published calendars; a cached program page would keep the old rules
+    con = connect(tmp_path / "y.db")
+    c = client(tmp_path)
+    ids = sync_catalogs(c, con)
+    sync_programs(c, con, "FW25/26", ids["FW25/26"], ["SC-DASC"])
+    spec = c.s.routes[f"/program/{CAT}/P1"]["specializations"][0]
+    spec["creditCompletionRequirements"] = spec["creditCompletionRequirements"].replace("MATH2030", "MATH2031")
+    progs = sync_programs(c, con, "FW25/26", ids["FW25/26"], ["SC-DASC"])
+    assert "MATH2031" in progs[0]["requirements_html"]
+
+
 def test_dq_report_flags_missing_rule_courses(tmp_path):
     con = connect(tmp_path / "y.db")
     c = client(tmp_path)
