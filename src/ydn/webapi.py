@@ -317,11 +317,19 @@ def audit_attempts(pid: str, att, major_override: str = "", stream: str = "") ->
     S["used_by"] = {c["course"]: c["counted_in"] for c in courses}
     checks = degree_checks(policy, agent.result, att)
     S["degree_checks"] = checks
+    # Headline credits. Most programs have no "overall total" rule, so the page used to show "0 of 120";
+    # count the student's credits directly and take the target from the total rule, else the sections' totals.
+    pool = [a for a in att if a.counts]
+    totals = [n.credits for n in tree.walk() if n.kind == "total" and n.credits]
+    need = totals[0] if totals else sum(c.credits for c in tree.children if c.kind == "group") or None
+    credits = {"done": sum(a.credits for a in pool if a.status == "passed"),
+               "in_progress": sum(a.credits for a in pool if a.status == "in_progress"),
+               "need": need, "from": "total rule" if totals else ("section totals" if need else None)}
     return ({"program": p["title"], "year": S["year"], "major_subjects": sorted(major),
                        "streams": streams, "result": agent.result.to_dict(), "report": render(agent.result),
                        "open": agent.tool("get_progress", {})["open_requirements"],
                        "sections": sections, "courses": courses, "courses_read": len(att),
-                       "degree_checks": checks})
+                       "degree_checks": checks, "credits": credits})
 
 
 def courses_for(rule_id: str, query: str = "", limit: int = 30) -> str:
