@@ -122,3 +122,26 @@ def test_stream_options_are_asked_first_and_respected(catalog):
     chosen = json.loads(webapi.audit("P", SYNTH, "", "Optimization"))
     stream = find(chosen["sections"], lambda v: v.get("kind") == "group" and len(v.get("options", [])) == 5)
     assert stream["chosen"] == ["Optimization"]
+
+
+def test_headline_credits_without_a_total_rule(catalog):
+    # ~75% of programs have no "overall total" rule; the page used to show "0 of 120 credits done" for them
+    import re
+    import yaml
+    out = load(catalog)
+    total = find(out["sections"], lambda v: v.get("kind") == "total")
+    done, need = (float(x) for x in re.match(r"([\d.]+) of ([\d.]+)", total["message"]).groups())
+    assert out["credits"]["done"] == done and out["credits"]["from"] == "total rule"
+
+    tree = parse_requirements((FIX / "real_ds_bsc_honours_fw25_26.html").read_text())
+    for sec in tree.children:
+        sec.children = [c for c in sec.children if c.kind != "total"]
+    tree.children = [sec for sec in tree.children if not any(n.kind == "total" for n in sec.walk())]
+    courses = [{"c": f"{c.code.full} {c.credits:.2f}", "t": c.title, "cr": c.credits} for c in catalog.courses]
+    programs = {"Q": {"code": "SC-DASC", "title": "No total rule", "faculty": "", "tree": tree.to_dict()}}
+    rules = yaml.safe_load((ROOT / "rules/buckets.yaml").read_text())
+    webapi.load_year("FW25/26", json.dumps({"courses": courses, "subjects": {}}), json.dumps(programs),
+                     json.dumps(rules, default=str), "[]")
+    out2 = json.loads(webapi.audit("Q", SYNTH))
+    assert out2["credits"]["done"] == done > 0
+    assert out2["credits"]["need"] == sum(s.credits for s in tree.children) and out2["credits"]["from"] == "section totals"
