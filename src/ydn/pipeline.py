@@ -25,12 +25,15 @@ def sync_catalogs(client: KualiClient, con) -> dict[str, str]:
     return {y: c["_id"] for y, c in cats.items()}
 
 
-def sync_programs(client: KualiClient, con, year: str, catalog_id: str, codes: list[str]) -> list[dict]:
-    progs = client.programs(catalog_id)
+def sync_programs(client: KualiClient, con, year: str, catalog_id: str, codes: list[str],
+                  refresh: bool = True) -> list[dict]:
+    """Program pages are always re-read (about 155 requests per calendar year): York edits requirements in
+    published calendars too, and a cached copy would keep serving the old rules. Courses stay cached."""
+    progs = client.programs(catalog_id, refresh)
     wanted = progs if codes == ["all"] else [p for p in progs if p.get("code") in codes]
     stored = []
     for p in wanted:
-        detail = client.program(catalog_id, p["pid"])
+        detail = client.program(catalog_id, p["pid"], refresh)
         for s in detail.get("specializations", []):
             html = s.get("creditCompletionRequirements") or ""
             tree = parse_requirements(html)
