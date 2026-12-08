@@ -95,8 +95,10 @@ Every change runs CI (lint, unit tests including real calendar sentences, Postgr
 500-user load test). Changes to how rules are read are also checked against every program in every calendar
 year before release: the old and new engines run the same test students (an empty record, a typical one, and a
 messy one with transfer credit, a repeat, a failure, a withdrawal, NCR and unknown codes), every page function
-is called, and the differences are reviewed by hand. That check found and stopped a crash on 4 programs in
-December 2026. Results: [evaluation](docs/evaluation-2026-12-01.md).
+is called, and the differences are reviewed by hand. A completeness check compares every course code linked in
+York's requirement pages with the published data (97.6% in checked rules, 2.3% in notes shown as "not checked",
+under 0.01% missing). These checks stopped a crash on 4 programs and found rules missing from about a third of
+program versions in December 2026; both were fixed. Results: [evaluation](docs/evaluation-2026-12-01.md).
 
 ## Privacy
 
