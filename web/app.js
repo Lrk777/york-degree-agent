@@ -498,6 +498,9 @@ function render(out) {
   if (total) {
     const m = /([\d.]+) of ([\d.]+) credits done(?:, ([\d.]+) in progress)?/.exec(total.message || "");
     if (m) { done = +m[1]; need = +m[2]; ip = +(m[3] || 0); }
+  } else if (out.credits) {
+    // no "overall total" rule in this program: the engine counts the credits and takes the target from the section totals
+    done = out.credits.done; ip = out.credits.in_progress; need = out.credits.need || need;
   }
   const pct = (x) => Math.min(100, (100 * x) / (need || 1));
   const missing = reqs.filter((l) => l.status === "missing");
