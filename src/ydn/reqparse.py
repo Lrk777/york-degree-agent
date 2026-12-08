@@ -92,7 +92,7 @@ def _leaf(li: Tag, label: str) -> Node:
 
 
 def _embedded_rules(res: Tag, label: str, rid: str) -> Optional[Node]:
-    """"Met the following conditions: <General Education - LA&PS>" embeds a whole shared rule set (its own
+    """A "Met the following conditions: General Education - LA&PS" rule embeds a whole shared rule set (its own
     sections, groups and rules) inside one rule. Read each embedded set like a calendar section, so its
     rules are checked instead of the whole set becoming one unread note (FW22/23 general education)."""
     # the embedded sets themselves, not the course-set boxes nested inside them
