@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-12-10T16:38:22.519Z",
+        "reason": "Lavanya chose 'Big hero, then the app', whose option text named the real stats ticker (2026-12-10); live calendar numbers, pauses on hover, off under prefers-reduced-motion"
+      }
+    ]
+  }
+}

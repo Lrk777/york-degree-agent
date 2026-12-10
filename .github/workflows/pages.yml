@@ -107,7 +107,7 @@ jobs:
           find parts -type f | sort
           python -m ydn.cli merge --into data/york.db $(find parts -name '*.db' | sort)
           python -m ydn.cli export --db data/york.db --out site/data --ay 2026 | tee export.json
-          cp web/* site/
+          cp -r web/. site/
           # new release = new asset URLs, so a browser never pairs a fresh page with a cached old app.js
           sed -i -E "s#(src=\"(app|ocr)\.js|href=\"style\.css)\"#\1?v=${GITHUB_SHA::7}\"#g" site/index.html
           grep -q "app.js?v=" site/index.html
