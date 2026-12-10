@@ -100,6 +100,35 @@ York's requirement pages with the published data (97.6% in checked rules, 2.3% i
 under 0.01% missing). These checks stopped a crash on 4 programs and found rules missing from about a third of
 program versions in December 2026; both were fixed. Results: [evaluation](docs/evaluation-2026-12-01.md).
 
+## Use it from Claude or another AI assistant (MCP)
+
+Degree Navigator also runs as an [MCP](https://modelcontextprotocol.io) server, so Claude (or any MCP client)
+can check a degree for you in a chat. It uses the same engine and the same weekly data as the website.
+
+| Tool | What it does |
+|---|---|
+| `list_years` | Calendar years covered and the date the data was rebuilt |
+| `search_programs` | Find a program by name; returns its `program_id` and York calendar link |
+| `get_program` | The program's requirements as the calendar states them |
+| `audit_degree_public` | Check a list of courses: credits done, every requirement still to do, graduation rules |
+| `does_course_count` | Would a course count, and toward which requirement |
+
+Every answer carries `citation_url` (the program's page in York's Academic Calendar), `data_as_of` and an
+"unofficial, confirm with your advising office" note, plus structured JSON with a text fallback. The tools are
+stateless: course lists are checked and forgotten, nothing is stored or logged.
+
+Run it on your own computer (no account, nothing to host):
+
+```bash
+git clone https://github.com/Lrk777/york-degree-agent && cd york-degree-agent
+pip install -r requirements.txt "mcp>=2.3,<3"
+claude mcp add degree-navigator -e PYTHONPATH=$PWD/src -- python3 -m ydn.mcp_server   # Claude Code
+```
+
+For the Claude desktop app, add the same command under `mcpServers` in its config file with
+`"env": {"PYTHONPATH": "<repo>/src"}`. Set `YDN_DATA` to a folder to use locally built data instead of the
+published files. Machine-readable summary for AI tools: [`llms.txt`](https://lrk777.github.io/york-degree-agent/llms.txt).
+
 ## Privacy
 
 The transcript is read inside the browser tab. Student numbers, names, emails and addresses are removed
