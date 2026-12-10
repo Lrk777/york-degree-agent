@@ -56,6 +56,7 @@ York Courses Website (2026–27 term offerings)                                 
 | `rules/buckets.yaml` | Hand-checked rules with sources (Faculty of Science non-science requirement, science breadth) |
 | `audit.py` | Deterministic audit: named courses → lists → free-text rules (electives last) → upper-level and total credits; streams; repeats (latest attempt counts); pass/fail; 2-area rule; major subject inferred and editable |
 | `suggest.py` | Course finder + "does it count?" with prerequisite, exclusion, double-count and offering checks |
+| `webapi.py` planning | **Plan your next terms**: courses per term, each one's prerequisites checked against passed courses and *earlier* planned terms (same-term prerequisites flagged), then the program re-checked with the plan done. **What if I switched programs?**: the same courses against a second program, side by side. **Look up a course**: prerequisites against your courses, exclusions, the courses it leads to, and where it would count. Plans are downloaded as a file, never stored |
 | `retrieval.py` | Pure-Python TF-IDF search scoped to the student's calendar year |
 | `agent.py`, `webapi.py` | Tool-using assistant (4 tools) and the JSON API the page calls |
 | `export.py` | Per-year JSON for the page, plus a **coverage report**: share of all program rules the engine can check |
@@ -112,6 +113,9 @@ can check a degree for you in a chat. It uses the same engine and the same weekl
 | `get_program` | The program's requirements as the calendar states them |
 | `audit_degree_public` | Check a list of courses: credits done, every requirement still to do, graduation rules |
 | `does_course_count` | Would a course count, and toward which requirement |
+| `get_course` | One course: prerequisites (checked against completed courses if given), exclusions, the courses it leads to |
+| `check_plan` | A term-by-term plan: prerequisites in order, and what the plan finishes |
+| `compare_programs` | What-if: the same courses against two programs |
 
 Every answer carries `citation_url` (the program's page in York's Academic Calendar), `data_as_of` and an
 "unofficial, confirm with your advising office" note, plus structured JSON with a text fallback. The tools are

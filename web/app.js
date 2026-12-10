@@ -136,7 +136,7 @@ function go(step) {
   $("s2").classList.toggle("hidden", step !== 2);
   $("s3").classList.toggle("hidden", step !== 3);
   $("results").classList.toggle("hidden", step !== 4);
-  for (const id of ["countcheck", "chat", "advisor"]) $(id).classList.toggle("hidden", step !== 4);
+  for (const id of ["planner", "whatif", "countcheck", "chat", "advisor"]) $(id).classList.toggle("hidden", step !== 4);
   if (step !== 4) $("finder").classList.add("hidden");
   document.querySelectorAll(".stepper li").forEach((li) => {
     const n = +li.dataset.step;
@@ -228,10 +228,10 @@ function selectProgram(pid) {
   $("progsearch").value = "";
 }
 
-function searchPrograms() {
-  const q = $("progsearch").value.toLowerCase().split(/\s+/).filter(Boolean)
+function rankPrograms(text) {
+  const q = text.toLowerCase().split(/\s+/).filter(Boolean)
     .map((w) => ({ bsc: "science", ba: "arts", hons: "honours" }[w] || w));
-  if (!q.length) { $("searchhits").innerHTML = ""; return; }
+  if (!q.length) return null;
   const all = PROGS.filter((p) => q.every((w) => `${p.title} ${p.facName}`.toLowerCase().includes(w)));
   // rank: the program name itself first ("psychology" -> Psychology, not Psychology (Bilingual)), then names that
   // start with the words, then the rest; variants in brackets and certificates last unless asked for
@@ -246,7 +246,12 @@ function searchPrograms() {
     if (p.type === "Honours" || p.type === "Specialized Honours") s += 5;
     return s;
   };
-  const hits = all.map((p) => [score(p), p]).sort((a, b) => b[0] - a[0] || a[1].title.localeCompare(b[1].title)).map((x) => x[1]);
+  return all.map((p) => [score(p), p]).sort((a, b) => b[0] - a[0] || a[1].title.localeCompare(b[1].title)).map((x) => x[1]);
+}
+
+function searchPrograms() {
+  const hits = rankPrograms($("progsearch").value);
+  if (!hits) { $("searchhits").innerHTML = ""; return; }
   const shown = hits.slice(0, 20);
   $("searchhits").innerHTML = shown.length ? shown.map((p) => `<button class="hit" data-pid="${esc(p.pid)}">${esc(p.title)} <span class="fac">${esc(p.facName)}</span></button>`).join("") +
       (hits.length > shown.length ? `<span class="hint">${hits.length - shown.length} more: add a word (e.g. "honours", "BSc", a faculty) or use the lists below.</span>` : "")
@@ -791,17 +796,167 @@ function refreshCourses() {
     }).join("") + "</div>";
 }
 
-function checkCount() {
-  const out = JSON.parse(api.does_it_count($("codeinput").value));
-  if (out.error || out.found === false) { $("countout").innerHTML = `<p class="hint">${esc(out.error || out.answer)}</p>`; return; }
-  const li = (h) => `<li><b>${esc(h.requirement)}</b> — ${esc(h.why)}</li>`;
-  $("countout").innerHTML = `<p><b>${esc(out.course)}</b> ${esc(out.title)} (${out.credits} cr)
-    ${out.already_taken_or_excluded ? ' · <span class="chip bad">Already taken, or excluded by a course you took</span>' : ""}</p>
-    <p class="msg">Prerequisites: ${esc(out.prereq_note)}</p>
-    ${out.counts_toward.length ? `<p>Would count toward:</p><ul>${out.counts_toward.map(li).join("")}</ul>` : "<p>It doesn't fill any open rule-checked requirement.</p>"}
-    ${out.does_not_count_toward.length ? `<p>Would not count toward:</p><ul>${out.does_not_count_toward.map(li).join("")}</ul>` : ""}
-    ${out.double_count_warning ? `<p class="warnbox">${esc(out.double_count_warning)}</p>` : ""}
-    <p>${courseLinks(out.course, out.credits)}</p>`;
+const PRE = { met: ["done", "Prereqs met"], pending: ["in_progress", "Prereq in progress"],
+  missing: ["missing", "Missing a prereq"], same_term: ["missing", "Prereq same term"],
+  check: ["grey", "Check conditions"], unknown: ["grey", "Prereqs not checked"] };
+const preChip = (st) => { const [cls, txt] = PRE[st] || PRE.unknown; return `<span class="chip ${cls}">${txt}</span>`; };
+
+function checkCount(codeArg) {
+  if (typeof codeArg === "string") $("codeinput").value = codeArg;
+  const out = JSON.parse(api.course_info($("codeinput").value));
+  if (out.error) { $("countout").innerHTML = `<p class="hint">${esc(out.error)}</p>`; return; }
+  const c = out.counts || {};
+  const li = (h) => `<li><b>${esc(h.requirement)}</b>: ${esc(h.why)}</li>`;
+  const state = out.state === "done" ? '<span class="chip done">You passed it</span>'
+    : out.state === "in_progress" ? '<span class="chip in_progress">You\'re taking it</span>'
+    : c.already_taken_or_excluded ? '<span class="chip missing">Excluded by a course you took</span>' : "";
+  const codes = (list) => list.map((x) => `<button type="button" class="chip option" data-code="${esc(x)}">${esc(x)}</button>`).join("");
+  $("countout").innerHTML = `<p><b>${esc(out.course)}</b> ${esc(out.title)} (${out.credits} cr) ${state}</p>
+    ${out.state ? "" : `<p>${preChip(out.prereq)} ${esc(out.prereq_note)}</p>`}
+    ${out.prereq_text ? `<p class="status">Calendar wording: ${esc(out.prereq_text)}</p>` : ""}
+    ${out.exclusions.length ? `<p>Course credit exclusions (you can't get credit for both): ${esc(out.exclusions.join(", "))}</p>` : ""}
+    ${out.not_open_to.length ? `<p>Not open to students with: ${esc(out.not_open_to.join(", "))}</p>` : ""}
+    ${out.unlocks.length ? `<p>Leads to (${out.unlocks.length} course${out.unlocks.length === 1 ? " lists" : "s list"} it as a prerequisite):</p>
+      <div class="chips">${codes(out.unlocks.slice(0, 30))}${out.unlocks.length > 30 ? `<span class="status">and ${out.unlocks.length - 30} more</span>` : ""}</div>` : ""}
+    ${(c.counts_toward || []).length ? `<p>Would count toward:</p><ul>${c.counts_toward.map(li).join("")}</ul>` : "<p>It doesn't fill any open rule-checked requirement.</p>"}
+    ${(c.does_not_count_toward || []).length ? `<p>Would not count toward:</p><ul>${c.does_not_count_toward.map(li).join("")}</ul>` : ""}
+    ${c.double_count_warning ? `<p class="warnbox">${esc(c.double_count_warning)}</p>` : ""}
+    ${out.description ? `<details><summary>Course description</summary><p>${esc(out.description)}</p></details>` : ""}
+    <p>${courseLinks(out.course, out.credits)} <button type="button" class="small" data-addplan="${esc(out.course)}">Add to my plan</button></p>`;
+}
+
+// ---------------------------------------------------------------- plan ahead
+function nextTerms(n) {
+  // York's terms: Fall (September), Winter (January), Summer (May)
+  const y = NOW.getFullYear(), m = NOW.getMonth();
+  let t = m >= 8 ? ["Winter", y + 1] : m >= 4 ? ["Fall", y] : ["Summer", y];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    out.push(`${t[0]} ${t[1]}`);
+    t = t[0] === "Fall" ? ["Winter", t[1] + 1] : t[0] === "Winter" ? ["Summer", t[1]] : ["Fall", t[1]];
+  }
+  return out;
+}
+
+function termAfter(name) {
+  const m = /(fall|winter|summer)\s+(\d{4})/i.exec(name || "");
+  if (!m) return "";
+  const t = m[1].toLowerCase(), y = +m[2];
+  return t === "fall" ? `Winter ${y + 1}` : t === "winter" ? `Summer ${y}` : `Fall ${y}`;
+}
+
+function termRow(name, courses) {
+  const used = [...document.querySelectorAll("#terms .tname")].map((x) => x.value);
+  const div = document.createElement("div");
+  div.className = "term";
+  div.innerHTML = `<input class="tname" aria-label="Term name" value="${esc(name || termAfter(used[used.length - 1]) || nextTerms(used.length + 1).pop())}">
+    <textarea class="tcourses" rows="2" aria-label="Courses for this term" placeholder="e.g. LE/EECS 3101, SC/MATH 2030">${esc(courses || "")}</textarea>
+    <button class="small link" type="button">Remove</button>`;
+  div.querySelector("button").onclick = () => div.remove();
+  $("terms").append(div);
+}
+
+function readPlan() {
+  return [...document.querySelectorAll("#terms .term")].map((d) => ({
+    term: d.querySelector(".tname").value.trim(),
+    courses: d.querySelector(".tcourses").value.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean),
+  })).filter((t) => t.courses.length);
+}
+
+function setPlan(terms) {
+  $("terms").innerHTML = "";
+  (terms.length ? terms : nextTerms(2).map((term) => ({ term, courses: [] })))
+    .forEach((t) => termRow(t.term, t.courses.join(", ")));
+}
+
+const todoLine = (t) => `<li><span class="where">${esc(t.section)}${t.title && t.title !== t.section ? ` › ${esc(t.title)}` : ""}</span>
+  ${t.missing.length ? esc(t.missing.slice(0, 4).join(", ")) + (t.missing.length > 4 ? ", …" : "") : t.need ? `${t.need} more credits` : ""}</li>`;
+const doneCount = (s) => s.complete + s.in_progress;
+
+function checkPlan() {
+  const p = currentProgram(), terms = readPlan();
+  if (!terms.length) { $("planout").innerHTML = '<p class="hint">Add at least one course to a term first.</p>'; return; }
+  const out = JSON.parse(api.plan(p.pid, transcriptText(), JSON.stringify(terms), chosenLabels().join("|")));
+  const b = out.before, a = out.after, need = a.credits.need;
+  const cr = (s) => s.credits.done + s.credits.in_progress;
+  const row = (r) => !r.found
+    ? `<tr class="flag"><td>${esc(r.input)}</td><td colspan="2">${esc(r.note)}. Check the code.</td></tr>`
+    : `<tr${r.note ? ' class="gone"' : ""}><td><b>${esc(r.course)}</b> ${esc(r.title)}</td>
+        <td>${r.note ? esc(r.note) : `${preChip(r.prereq)}<div class="status">${esc(r.prereq_note)}</div>`}</td>
+        <td>${r.note ? "" : r.counts_toward.length ? esc(r.counts_toward.join("; ")) : '<span class="status">an elective only, or nothing open</span>'}</td></tr>`;
+  const flags = out.terms.flatMap((t) => t.courses).filter((r) => !r.found || ["missing", "same_term"].includes(r.prereq)).length;
+  $("planout").innerHTML = `<div class="${flags ? "warnbox" : "okbox"}">After this plan: <b>${cr(a)}</b>${need ? ` of ${need}` : ""} credits (now ${cr(b)}),
+      <b>${doneCount(a)}</b> of ${a.total} requirements done (now ${doneCount(b)}).
+      ${flags ? `<b>${flags} course${flags === 1 ? " needs" : "s need"} a look</b> (prerequisite or code).` : "Every planned course's prerequisites are met in time."}</div>
+    ${out.terms.map((t) => `<h3>${esc(t.term || "Term")} <span class="status">· ${t.credits} credits</span></h3>
+      <div class="scroll"><table class="read"><thead><tr><th>Course</th><th>Prerequisites</th><th>Would count toward</th></tr></thead>
+      <tbody>${t.courses.map(row).join("")}</tbody></table></div>`).join("")}
+    ${out.finished_by_plan.length ? `<h3>This plan finishes</h3><ul class="wilist">${out.finished_by_plan.map(todoLine).join("")}</ul>` : ""}
+    <h3>Still open after this plan (${a.still_to_do.length})</h3>
+    ${a.still_to_do.length ? `<ul class="wilist">${a.still_to_do.map(todoLine).join("")}</ul>` : "<p>Nothing the checker can read. Confirm with an advisor.</p>"}
+    ${a.rules_not_met.length ? `<p class="status">Graduation rules still not met: ${esc(a.rules_not_met.join(", "))}</p>` : ""}`;
+}
+
+function savePlan() {
+  const p = currentProgram();
+  const data = { tool: "York Degree Navigator (unofficial)", program: p ? p.title : "", year: $("year").value, terms: readPlan() };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  a.download = "degree-plan.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+async function openPlan(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    const terms = (Array.isArray(data.terms) ? data.terms : []).slice(0, 20).map((t) => ({
+      term: String(t.term || "").slice(0, 40),
+      courses: (Array.isArray(t.courses) ? t.courses : []).slice(0, 12).map((c) => String(c).slice(0, 30)) }));
+    if (!terms.length) throw new Error("no terms");
+    setPlan(terms);
+    const p = currentProgram();
+    const other = (data.program && p && data.program !== p.title) || (data.year && data.year !== $("year").value);
+    $("planout").innerHTML = other ? `<p class="warnbox">This plan was made for ${esc(data.program || "another program")} (${esc(data.year || "")}). It's loaded; check it against your current program.</p>` : "";
+  } catch {
+    $("planout").innerHTML = '<p class="hint">That file isn\'t a plan saved from this page.</p>';
+  }
+}
+
+function addToPlan(code) {
+  const boxes = document.querySelectorAll("#terms .tcourses");
+  if (!boxes.length) termRow();
+  const box = [...document.querySelectorAll("#terms .tcourses")].pop();
+  box.value = box.value.trim() ? `${box.value.trim()}, ${code}` : code;
+  $("planner").scrollIntoView({ behavior: "smooth" });
+  box.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- what if I switched programs?
+function whatIfSearch() {
+  const hits = rankPrograms($("wisearch").value);
+  const cur = currentProgram();
+  const shown = (hits || []).filter((p) => !cur || p.pid !== cur.pid).slice(0, 12);
+  $("wihits").innerHTML = !hits ? "" : shown.length
+    ? shown.map((p) => `<button class="hit" data-wpid="${esc(p.pid)}">${esc(p.title)} <span class="fac">${esc(p.facName)}</span></button>`).join("")
+    : '<span class="hint">No program matches. Try fewer words.</span>';
+}
+
+function runWhatIf(pid) {
+  const p = currentProgram(), q = PROGS.find((x) => x.pid === pid);
+  const out = JSON.parse(api.what_if(p.pid, pid, transcriptText(), chosenLabels().join("|")));
+  if (out.error) { $("wiout").innerHTML = `<p class="hint">${esc(out.error)}</p>`; return; }
+  const col = (s) => `<div class="wicol"><h3>${esc(s.program)}</h3>
+    <p><b>${s.credits.done}</b>${s.credits.need ? ` of ${s.credits.need}` : ""} credits done${s.credits.in_progress ? ` (+${s.credits.in_progress} in progress)` : ""}</p>
+    <p><b>${doneCount(s)}</b> of ${s.total} requirements done or in progress · <b>${s.still_to_do.length}</b> still to do${s.ask_advisor ? ` · ${s.ask_advisor} to ask an advisor` : ""}</p>
+    ${s.rules_not_met.length ? `<p class="status">Graduation rules not met yet: ${esc(s.rules_not_met.join(", "))}</p>` : ""}
+    <ul class="wilist">${s.still_to_do.slice(0, 10).map(todoLine).join("")}</ul>
+    ${s.still_to_do.length > 10 ? `<p class="status">and ${s.still_to_do.length - 10} more</p>` : ""}</div>`;
+  $("wihits").innerHTML = "";
+  $("wiout").innerHTML = `<div class="wigrid">${col(out.current)}${col(out.other)}</div>
+    <p class="status">Streams and options in ${esc(q ? q.name : "the other program")} are picked automatically. Switching programs needs your Faculty's approval.</p>
+    <div class="row"><button type="button" id="wiswitch">Check my degree in this program instead</button></div>`;
+  $("wiswitch").onclick = async () => { selectProgram(pid); $("wiout").innerHTML = ""; $("wisearch").value = ""; await runAudit(); };
 }
 
 function addMsg(cls, text) {
@@ -917,9 +1072,22 @@ $("major").oninput = () => { $("major").dataset.user = "1"; };
 $("major").onchange = () => lastAudit && runAudit();
 $("topic").oninput = refreshCourses;
 $("onlymet").onchange = refreshCourses;
-$("countbtn").onclick = checkCount;
+$("countbtn").onclick = () => checkCount();
+$("countout").onclick = (e) => {
+  const b = e.target.closest("[data-code],[data-addplan]");
+  if (b && b.dataset.code) checkCount(b.dataset.code);
+  else if (b) addToPlan(b.dataset.addplan);
+};
+$("addterm").onclick = () => termRow();
+$("plancheck").onclick = checkPlan;
+$("plansave").onclick = savePlan;
+$("planload").onclick = () => $("planfile").click();
+$("planfile").onchange = () => { if ($("planfile").files[0]) openPlan($("planfile").files[0]); $("planfile").value = ""; };
+$("wisearch").oninput = whatIfSearch;
+$("wihits").onclick = (e) => { const b = e.target.closest("[data-wpid]"); if (b) runWhatIf(b.dataset.wpid); };
 $("codeinput").onkeydown = (e) => { if (e.key === "Enter") checkCount(); };
 $("ask").onclick = ask;
 $("question").onkeydown = (e) => { if (e.key === "Enter") ask(); };
 $("copy").onclick = () => navigator.clipboard.writeText($("summarytext").value);
+setPlan([]);
 boot();

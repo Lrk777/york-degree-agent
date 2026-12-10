@@ -145,14 +145,41 @@
     <div id="courselist"></div>
   </section>
 
+  <section class="panel hidden" id="planner">
+    <h2>Plan your next terms</h2>
+    <p class="hint">Type the courses you plan to take, one term per box. Each course's prerequisites are checked against
+      what you've passed and what you plan in an earlier term. Nothing is saved: download the plan to keep it.</p>
+    <div id="terms"></div>
+    <div class="row">
+      <button class="small" id="addterm" type="button">Add a term</button>
+      <button class="primary" id="plancheck" type="button">Check my plan</button>
+      <button class="ghost small" id="plansave" type="button">Download plan</button>
+      <button class="ghost small" id="planload" type="button">Open a saved plan</button>
+      <input type="file" id="planfile" accept=".json,application/json" class="hidden">
+    </div>
+    <div id="planout" aria-live="polite"></div>
+  </section>
+
+  <section class="panel hidden" id="whatif">
+    <h2>What if I switched programs?</h2>
+    <p class="hint">Checks the same courses against another program in the same calendar year, side by side.</p>
+    <div class="row">
+      <label class="sr" for="wisearch">Find a program to compare</label>
+      <input id="wisearch" placeholder="e.g. computer science honours, economics BA">
+    </div>
+    <div id="wihits" class="hits"></div>
+    <div id="wiout" aria-live="polite"></div>
+  </section>
+
   <section class="panel hidden" id="countcheck">
-    <h2>Does this course count?</h2>
+    <h2>Look up a course</h2>
+    <p class="hint">Prerequisites checked against your courses, exclusions, what the course leads to, and where it would count.</p>
     <div class="row">
       <label class="sr" for="codeinput">Course code</label>
       <input id="codeinput" placeholder="e.g. AP/HIST 3500 or PSYC 1010">
-      <button id="countbtn">Check</button>
+      <button id="countbtn">Look up</button>
     </div>
-    <div id="countout"></div>
+    <div id="countout" aria-live="polite"></div>
   </section>
 
   <section class="panel hidden" id="chat">
