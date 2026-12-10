@@ -392,7 +392,7 @@ table.elig-t tr.took td{background:rgba(94,224,143,.05)}
 .gparow .code small{display:block;font:400 12px var(--ui);color:var(--muted)}
 .gparow select,.gparow input{padding:6px 8px}
 .gparow.head{font-size:12px;color:var(--muted);font-weight:600}
-.gparow.future .code{color:var(--acc2)}
+.gparow.future .code{color:var(--ip)}
 
 /* ---------- chat ---------- */
 .messages{display:grid;gap:10px;margin:14px 0;max-height:520px;overflow:auto}
