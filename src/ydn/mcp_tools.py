@@ -173,3 +173,69 @@ def does_course_count(program_id: str, course: str, year: str = "FW25/26", compl
         webapi._CTX.reset(token)
     return _wrap(year, asof, {"course": course, "program": p["title"], "answer": answer},
                  calendar_url(year, p.get("calendar_pid")))
+
+
+def _prog(st: dict, program_id: str) -> dict:
+    p = st["programs"].get(program_id)
+    if p is None:
+        raise ValueError(f"unknown program_id {program_id!r}; call search_programs first")
+    return p
+
+
+def _private(st: dict, fn):
+    token = webapi.use_state(dict(st))          # a private copy: nothing from this call outlives it
+    try:
+        return fn()
+    finally:
+        webapi._CTX.reset(token)
+
+
+def get_course(course: str, year: str = "FW25/26", program_id: str = "", completed: list | None = None) -> dict[str, Any]:
+    """One course from the calendar: title, description, prerequisites, exclusions and the courses it unlocks
+    (courses that list it as a prerequisite). Pass program_id, and optionally the completed courses, to also
+    check the prerequisites against them and see which requirements the course would count toward."""
+    st, asof = _year(year)
+    p = _prog(st, program_id) if program_id else None
+
+    def run():
+        if p is not None:
+            att, _ = _attempts(completed or [], st["catalog"])
+            webapi.audit_attempts(program_id, att)
+        return json.loads(webapi.course_info(course))
+    out = _private(st, run)
+    if "error" in out:
+        raise ValueError(out["error"])
+    return _wrap(year, asof, out, calendar_url(year, p.get("calendar_pid")) if p else None)
+
+
+def check_plan(program_id: str, terms: list, year: str = "FW25/26", completed: list | None = None,
+               stream: str = "") -> dict[str, Any]:
+    """Check a term-by-term course plan. terms: [{"term": "Fall 2026", "courses": ["LE/EECS 2030", ...]}, ...]
+    in order. Each planned course's prerequisites are checked against completed courses and EARLIER terms
+    (prereq "same_term" means it depends on a course planned in the same term). Returns the program's
+    status before and after the plan and which requirements the plan would finish."""
+    if not isinstance(terms, list) or not all(isinstance(t, dict) for t in terms):
+        raise ValueError('terms must be a list like [{"term": "Fall 2026", "courses": ["LE/EECS 2030"]}]')
+    if len(terms) > 20 or sum(len(t.get("courses") or []) for t in terms) > 200:
+        raise ValueError("plan too long: at most 20 terms and 200 courses")
+    st, asof = _year(year)
+    p = _prog(st, program_id)
+
+    def run():
+        att, _ = _attempts(completed or [], st["catalog"])
+        return webapi.plan_attempts(program_id, att, terms, stream)
+    return _wrap(year, asof, _private(st, run), calendar_url(year, p.get("calendar_pid")))
+
+
+def compare_programs(program_id: str, other_program_id: str, courses: list, year: str = "FW25/26") -> dict[str, Any]:
+    """What-if: the same courses checked against two programs side by side (credits, requirements complete,
+    what is still to do in each). Useful when a student is thinking of switching programs."""
+    st, asof = _year(year)
+    p, q = _prog(st, program_id), _prog(st, other_program_id)
+
+    def run():
+        att, _ = _attempts(courses, st["catalog"])
+        return webapi.what_if_attempts(program_id, other_program_id, att)
+    out = _private(st, run)
+    return _wrap(year, asof, {**out, "citation_urls": [calendar_url(year, p.get("calendar_pid")),
+                                                      calendar_url(year, q.get("calendar_pid"))]})

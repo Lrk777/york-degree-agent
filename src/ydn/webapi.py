@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import re
 
 from .agent import SYSTEM, TOOLS, DegreeAgent
 from .audit import Auditor, Result, degree_checks, infer_major_subjects
@@ -13,7 +14,7 @@ from .codes import parse_code
 from .report import render
 from .retrieval import Chunk, Retriever, chunks_from_rules
 from .suggest import _blocked, _root, open_requirements, prereq_status
-from .transcript import parse_transcript_text, redact
+from .transcript import Attempt, parse_transcript_text, redact
 from .tree import Node
 
 class _State:
@@ -83,7 +84,7 @@ def build_state(year: str, courses_json: str, programs_json: str, rules_json: st
         reference.configure(rules["lists"])
     st: dict = {}
     st.update(year=year, catalog=Catalog.from_export(year, json.loads(courses_json)),
-             programs=json.loads(programs_json), buckets=BucketLibrary.from_dict(rules))
+             programs=json.loads(programs_json), buckets=BucketLibrary.from_dict(rules), unlocks=None)
     chunks = [Chunk(c["text"], year, c["source"], c["section"], c.get("url", ""))
               for c in json.loads(chunks_json or "[]")]
     st["rules_doc"] = rules
@@ -475,6 +476,150 @@ def categories() -> str:
 
 def does_it_count(code: str) -> str:
     return json.dumps(S["agent"].tool("does_it_count", {"course": code}), default=str)
+
+
+# ---------------------------------------------------------------- planning: what-if, plan ahead, course lookup
+_PAGE_KEYS = ("agent", "agent_auditor", "pid", "used_by", "degree_checks")
+
+
+def _aside(fn):
+    """Run extra audits without replacing the check the page is showing (what-if and plans audit again)."""
+    d = S._d()
+    saved = {k: d[k] for k in _PAGE_KEYS if k in d}
+    try:
+        return fn()
+    finally:
+        for k in _PAGE_KEYS:
+            d.pop(k, None)
+        d.update(saved)
+
+
+def _summary(out: dict) -> dict:
+    """The headline of one audit: requirement counts, credits, and what is still to do."""
+    def flat(v):
+        yield v
+        for c in v.get("children", []):
+            yield from flat(c)
+    reqs = [v for s in out["sections"] for v in flat(s)
+            if v["kind"] not in ("group", "total", "upper_level") and v["status"] not in ("info", "not_chosen")]
+
+    def n(status):
+        return sum(v["status"] == status for v in reqs)
+    return {"program": out["program"], "credits": out["credits"], "total": len(reqs), "complete": n("met"),
+            "in_progress": n("in_progress"), "ask_advisor": n("manual"),
+            "still_to_do": [{"section": v["section"], "title": v.get("title", ""), "need": v["need"],
+                             "missing": [i["course"] for i in v.get("items", []) if i["state"] == "missing"]}
+                            for v in reqs if v["status"] == "missing"],
+            "rules_not_met": [c["title"] for c in out["degree_checks"] if c["status"] in ("missing", "in_progress")]}
+
+
+def what_if(pid: str, other_pid: str, transcript: str, stream: str = "") -> str:
+    """The same courses against a second program, next to the current one."""
+    if other_pid not in S["programs"]:
+        return json.dumps({"error": "Unknown program."})
+    return json.dumps(what_if_attempts(pid, other_pid, read_courses(transcript), stream))
+
+
+def what_if_attempts(pid: str, other_pid: str, att, stream: str = "") -> dict:
+    return _aside(lambda: {"current": _summary(audit_attempts(pid, att, stream=stream)),
+                           "other": _summary(audit_attempts(other_pid, att))})
+
+
+def plan(pid: str, transcript: str, plan_json: str, stream: str = "") -> str:
+    return json.dumps(plan_attempts(pid, read_courses(transcript), json.loads(plan_json or "[]"), stream))
+
+
+def plan_attempts(pid: str, att, terms: list, stream: str = "") -> dict:
+    """A term-by-term plan: each planned course's prerequisites are checked against what is passed or planned in
+    an EARLIER term (same-term prerequisites are flagged), then the program is audited with the plan done."""
+    cat = S["catalog"]
+    known = [a for a in att if a.counts]
+    planned: list[Attempt] = []
+    out_terms = []
+    for t in terms:
+        term, rows, adds = str(t.get("term", "")), [], []
+        given = t.get("courses") or []
+        if isinstance(given, str):                     # "EECS 3101, MATH 2030" from an AI caller
+            given = [x.strip() for x in re.split(r"[,;\n]+", given) if x.strip()]
+        codes = [parse_code(str(x), known_subjects=cat.subjects) for x in given]
+        for raw, code in zip(given, codes):
+            course = cat.get(code) if code else None
+            if course is None:
+                rows.append({"input": raw, "found": False, "note": f"not in the {S['year']} calendar"})
+                continue
+            row = {"input": raw, "found": True, "course": course.code.full, "title": course.title,
+                   "credits": course.credits, "note": ""}
+            if any(a.status == "passed" and a.code.same_course(course.code) for a in att):
+                row["note"] = "already passed"
+            elif any(a.status == "in_progress" and a.code.same_course(course.code) for a in att):
+                row["note"] = "in progress now"
+            elif any(a.code.same_course(course.code) for a in planned + adds):
+                row["note"] = "planned twice"
+            elif _blocked(course, known + planned):
+                row["note"] = "excluded by a course you took or planned"
+            st, why = prereq_status(course.desc.prereq, known + planned)
+            if st == "missing":
+                same = [Attempt(c, 0, "", "passed") for c in codes if c and not c.same_course(course.code)]
+                if prereq_status(course.desc.prereq, known + planned + same)[0] != "missing":
+                    st, why = "same_term", why.replace("needs ", "needs, in an earlier term: ")
+            row.update(prereq=st, prereq_note=why)
+            rows.append(row)
+            if not row["note"]:
+                adds.append(Attempt(course.code, course.credits, "", "passed", term=term))
+        planned += adds
+        out_terms.append({"term": term, "courses": rows, "credits": sum(a.credits for a in adds)})
+
+    def run():
+        before = audit_attempts(pid, att, stream=stream)
+        after = audit_attempts(pid, list(att) + planned, stream=stream)
+        where = {c["course"]: c["counted_in"] for c in after["courses"]}
+        for t in out_terms:
+            for r in t["courses"]:
+                r["counts_toward"] = where.get(r.get("course"), []) if r.get("found") and not r["note"] else []
+        return _summary(before), _summary(after)
+    b, a = _aside(run)
+    still = {(x["section"], x["title"]) for x in a["still_to_do"]}
+    return {"terms": out_terms, "before": b, "after": a,
+            "finished_by_plan": [x for x in b["still_to_do"] if (x["section"], x["title"]) not in still]}
+
+
+def _unlocks() -> dict:
+    """course key -> courses that list it as a prerequisite (built once per calendar year)."""
+    if S.get("unlocks") is None:
+        idx: dict = {}
+        for c in S["catalog"].courses:
+            for clause in c.desc.prereq.clauses:
+                for x in clause:
+                    idx.setdefault(x.key, set()).add(c.code.full)
+        S["unlocks"] = {k: sorted(v) for k, v in idx.items()}
+    return S["unlocks"]
+
+
+def course_info(code: str) -> str:
+    """One course: prerequisites (checked against the student's courses), exclusions, what it unlocks,
+    and, after a degree check, which requirements it would count toward."""
+    cat = S["catalog"]
+    cc = parse_code(code, known_subjects=cat.subjects)
+    course = cat.get(cc) if cc else None
+    if course is None:
+        return json.dumps({"error": f"{code.strip() or 'That'} isn't in the {S['year']} calendar. Check the code."})
+    agent = S.get("agent")
+    att = agent.attempts if agent else []
+    state = ""
+    for a in att:
+        if a.code.same_course(course.code) and a.status in ("passed", "in_progress"):
+            state = "done" if a.status == "passed" else "in_progress"
+            break
+    p = course.desc.prereq
+    st, why = prereq_status(p, att) if agent else ("unknown", p.raw or "no prerequisites listed")
+    out = {"course": course.code.full, "title": course.title, "credits": course.credits,
+           "description": course.desc.text[:700], "prereq_text": p.raw, "prereq": st, "prereq_note": why,
+           "state": state, "exclusions": [x.full for x in course.desc.exclusions],
+           "not_open_to": [x.full for x in course.desc.not_open_to],
+           "unlocks": [x for x in _unlocks().get(course.code.key, []) if x != course.code.full]}
+    if agent:
+        out["counts"] = agent.tool("does_it_count", {"course": course.code.full})
+    return json.dumps(out, default=str)
 
 
 def tool(name: str, args_json: str) -> str:

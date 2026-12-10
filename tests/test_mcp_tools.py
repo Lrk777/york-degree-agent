@@ -66,4 +66,25 @@ def test_server_lists_the_tools():
     srv = pytest.importorskip("ydn.mcp_server")
     import asyncio
     names = {x.name for x in asyncio.run(srv.server.list_tools())}
-    assert names == {"list_years", "search_programs", "get_program", "audit_degree_public", "does_course_count"}
+    assert names == {"list_years", "search_programs", "get_program", "audit_degree_public", "does_course_count",
+                     "get_course", "check_plan", "compare_programs"}
+
+
+def test_planning_tools(data):
+    from ydn import webapi
+    before = webapi.S.get("pid")
+    c = t.get_course("SC/MATH 2022", program_id="P", completed=["SC/MATH 1025"])
+    assert c["title"] == "Linear Algebra II" and c["prereq"] == "met" and "counts" in c and c["citation_url"]
+    with pytest.raises(ValueError):
+        t.get_course("ZZZZ 9999")
+    plan = t.check_plan("P", [{"term": "Fall 2026", "courses": ["SC/MATH 1300", "SC/MATH 1310"]}],
+                        completed=["SC/MATH 1025"])
+    assert plan["after"]["credits"]["done"] == plan["before"]["credits"]["done"] + 6
+    as_text = t.check_plan("P", [{"term": "Fall 2026", "courses": "SC/MATH 1300, SC/MATH 1310"}])
+    assert [r["course"] for r in as_text["terms"][0]["courses"]] == ["SC/MATH 1300", "SC/MATH 1310"]
+    for bad in ("Fall 2026: MATH 1300", [{"term": "x", "courses": ["SC/MATH 1300"] * 201}]):
+        with pytest.raises(ValueError):
+            t.check_plan("P", bad)
+    both = t.compare_programs("P", "P", ["SC/MATH 1013"])
+    assert both["current"]["complete"] == both["other"]["complete"] and len(both["citation_urls"]) == 2
+    assert webapi.S.get("pid") == before
