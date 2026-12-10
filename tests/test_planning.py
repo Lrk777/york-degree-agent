@@ -84,3 +84,29 @@ def test_course_lookup_prerequisites_exclusions_and_unlocks(catalog):
     assert "error" in json.loads(webapi.course_info("ZZZZ 9999"))
     load(catalog)                                   # a new calendar year rebuilds the prerequisite index
     assert webapi.S.get("unlocks") is None
+
+
+def test_explore_sorts_every_course_by_whether_you_can_take_it(catalog):
+    load(catalog)
+    out = json.loads(webapi.explore())
+    c = out["counts"]
+    assert c["taken"] > 0 and c["can_take"] > 0 and c["missing"] > 0
+    assert sum(c.values()) == out["total"]
+    one = json.loads(webapi.explore("data structures"))
+    assert [r["course"] for r in one["rows"]] == ["LE/EECS 2011"] and one["rows"][0]["status"] == "missing"
+    assert "EECS 1012" in one["rows"][0]["prereq_note"]
+    ok = json.loads(webapi.explore("", "", "can_take", 500))
+    assert ok["rows"] and all(r["status"] == "can_take" for r in ok["rows"])
+    assert {"SC/MATH 3090", "SC/BIOL 1001"} <= {r["course"] for r in ok["rows"]}   # MATH 2022 B, BIOL 1000 passed
+    assert any(s["subject"] == "SC/MATH" for s in out["subjects"])
+    assert json.loads(webapi.explore("", "AP/ECON"))["total"] == 2
+
+
+def test_gpa_on_yorks_9_point_scale_and_what_you_need():
+    rows = [{"credits": 3, "grade": "A"}, {"credits": 6, "grade": "B"}, {"credits": 3, "grade": "IP"}]
+    out = json.loads(webapi.gpa(json.dumps(rows), 7.0, 6))
+    assert out["gpa"] == round((8 * 3 + 6 * 6) / 9, 2) and out["credits"] == 9 and out["letter"] == "B"
+    assert out["needed"] == round((7.0 * 15 - 60) / 6, 2) and out["reachable"]
+    far = json.loads(webapi.gpa(json.dumps(rows), 9.0, 3))
+    assert far["reachable"] is False
+    assert json.loads(webapi.gpa("[]", 0, 0))["gpa"] is None
