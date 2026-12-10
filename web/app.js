@@ -1224,7 +1224,7 @@ async function buildGraph() {
     .map(([a, b]) => ({ a, b, s: Math.random() }));
   G.levels = levels;
   G.targets = G.targets.map((k) => idx.get(k));
-  $("graphnote").textContent = `York's ${yearInfo().year} calendar · ${G.nodes.length} real courses · hover a course to see what leads to it`;
+  $("graphnote").textContent = `${G.nodes.length} real courses from York's ${yearInfo().year} calendar. Hover one to see what leads to it.`;
   layoutGraph();
   buildTicker();
   if (G.on) startGraph(true);
@@ -1236,9 +1236,10 @@ function layoutGraph() {
   G.w = r.width; G.h = r.height;
   cv.width = Math.round(r.width * G.dpr); cv.height = Math.round(r.height * G.dpr);
   const narrow = G.w < 760;
-  // keep the web above the headline: it ends where the hero copy starts (on phones the canvas is its own band)
-  const copyTop = document.querySelector(".herocopy").getBoundingClientRect().top - r.top;
-  const x0 = G.w * 0.06, x1 = G.w * (narrow ? 0.88 : 0.9), y0 = narrow ? 78 : 92, y1 = Math.max(y0 + 60, Math.min(G.h, copyTop) - (narrow ? 24 : 40));
+  // the web fills the hero behind the headline; courses under the copy are drawn faint (phones: the canvas is its own band)
+  const c = document.querySelector(".herocopy .mega").getBoundingClientRect(), d = document.querySelector(".herocopy").getBoundingClientRect();
+  G.copy = { x0: c.left - r.left - 12, x1: Math.max(c.right, d.left + 760) - r.left + 12, y0: c.top - r.top - 12, y1: d.bottom - r.top };
+  const x0 = G.w * 0.06, x1 = G.w * (narrow ? 0.9 : 0.94), y0 = narrow ? 34 : 92, y1 = G.h - (narrow ? 52 : 70);
   const byLvl = {};
   G.nodes.forEach((n) => { (byLvl[n.lvl] = byLvl[n.lvl] || []).push(n); });
   Object.values(byLvl).forEach((list) => {
@@ -1263,12 +1264,13 @@ function drawGraph(t) {
   if (!G.nodes.length) return;
   const focus = G.hover >= 0 ? G.hover : G.targets[G.auto % G.targets.length];
   const lit = ancestors(focus);
+  const under0 = (x, y) => G.copy && x > G.copy.x0 && x < G.copy.x1 && y > G.copy.y0 && y < G.copy.y1;
   const pos = G.nodes.map((n) => REDUCED ? [n.x, n.y] : [n.x + Math.sin(t / 2600 + n.ph) * 5, n.y + Math.cos(t / 3100 + n.ph) * 5]);
   for (const e of G.edges) {
     const [ax, ay] = pos[e.a], [bx, by] = pos[e.b], on = lit.has(e.a) && lit.has(e.b);
     const mx = (ax + bx) / 2, my = Math.min(ay, by) - 18;
     cx.beginPath(); cx.moveTo(ax, ay); cx.quadraticCurveTo(mx, my, bx, by);
-    cx.strokeStyle = on ? "rgba(255,91,20,.85)" : "rgba(246,241,235,.09)";
+    cx.strokeStyle = on ? "rgba(255,91,20,.85)" : under0(ax, ay) || under0(bx, by) ? "rgba(246,241,235,.04)" : "rgba(246,241,235,.09)";
     cx.lineWidth = on ? 1.6 : 1; cx.stroke();
     if (!REDUCED) {
       const p = (t / (on ? 2200 : 7000) + e.s) % 1, q = 1 - p;
@@ -1278,17 +1280,22 @@ function drawGraph(t) {
     }
   }
   cx.font = '11px "Anonymous Pro", ui-monospace, monospace';
-  G.nodes.forEach((n, i) => {
-    const [x, y] = pos[i], on = lit.has(i), me = i === focus;
+  const under = (x, y) => G.copy && x > G.copy.x0 && x < G.copy.x1 && y > G.copy.y0 && y < G.copy.y1;
+  const boxes = [];
+  const order = G.nodes.map((n, i) => i).sort((a, b) => lit.has(b) - lit.has(a));   // the lit path claims label room first
+  for (const i of order) {
+    const n = G.nodes[i], [x, y] = pos[i], on = lit.has(i), me = i === focus, faint = !on && under(x, y);
     cx.beginPath(); cx.arc(x, y, me ? 6 : on ? 4 : 2.6, 0, 6.29);
-    cx.fillStyle = me ? "#ff5b14" : on ? "#ff7a3d" : "rgba(246,241,235,.5)"; cx.fill();
+    cx.fillStyle = me ? "#ff5b14" : on ? "#ff7a3d" : faint ? "rgba(246,241,235,.16)" : "rgba(246,241,235,.5)"; cx.fill();
     if (me) { cx.beginPath(); cx.arc(x, y, 12 + (REDUCED ? 0 : Math.sin(t / 300) * 2), 0, 6.29); cx.strokeStyle = "rgba(255,91,20,.45)"; cx.lineWidth = 1; cx.stroke(); }
+    if (faint || (under(x, y) && !me)) continue;     // no labels over the headline, except the course in focus
+    const tw = cx.measureText(n.code).width, flip = x + 8 + tw > G.w - 8;
+    const bx = flip ? x - 8 - tw : x + 8, box = [bx - 3, y - 18, bx + tw + 3, y - 3];
+    if (boxes.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
+    boxes.push(box);
     cx.fillStyle = on ? "rgba(255,170,130,.95)" : "rgba(205,194,185,.42)";
-    const flip = x > G.w - 120;
-    cx.textAlign = flip ? "right" : "left";
-    cx.fillText(n.code, flip ? x - 8 : x + 8, y - 7);
-    cx.textAlign = "left";
-  });
+    cx.fillText(n.code, bx, y - 7);
+  }
   const n = G.nodes[focus], [fx, fy] = pos[focus];
   const line2 = `${lit.size - 1} course${lit.size === 2 ? "" : "s"} lead to it`;
   const title = n.t.length > 42 ? n.t.slice(0, 41) + "…" : n.t, sub = `${n.code} · ${line2}`;

@@ -22,7 +22,7 @@ STORY: The visitor sees their university's course web, understands it covers eve
 
 FIRST VIEWPORT: Left icon rail (60px). Full-height canvas graph. Headline at ~9rem: "EVERY YORK PROGRAM." solid, "ONE CHECK." outlined, left-aligned at the lower third. Under it a working program search field with instant results and a secondary "Try a sample student". Below the fold edge: a ticker of live calendar numbers.
 
-FORM: Pinned by the builder ("the front end should look like [ScarletSync] and more crazy"); seed: none (pinned), "i want you to replicate those features and the front end should look like and more crazy with the features".
+FORM: Pinned by the builder ("the front end should look like [ScarletSync] and more crazy"); seed: none (pinned), "i want you to replicate those features and the front end should look like and more crazy with the features". First surface confirmed by the builder (2026-12-10): "Big hero, then the app" (giant condensed headline over a live prerequisite graph you can hover, real stats ticker, then the icon-rail app).
 
 Signature interaction: hover or tap a course node and every course that leads to it lights orange back to its roots; the term board recolours each course chip by prerequisite status as you drag it between terms.
 

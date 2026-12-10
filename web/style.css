@@ -120,8 +120,7 @@ details > summary::marker{color:var(--acc)}
 .hero{position:relative;min-height:100svh;display:flex;align-items:flex-end;overflow:hidden;
   background:radial-gradient(120% 80% at 70% 10%,#1d1310 0%,var(--bg) 60%)}
 #graph{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
-.graphnote{position:absolute;top:22px;left:28px;margin:0;font:400 12.5px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;
-  color:var(--fg2);border:1px solid var(--line2);border-radius:999px;padding:8px 14px;background:rgba(14,12,11,.7);z-index:2}
+.graphnote{position:absolute;right:32px;bottom:26px;margin:0;font:400 13px/1.4 var(--ui);color:var(--muted);z-index:2;max-width:34ch;text-align:right}
 .herocopy{position:relative;z-index:2;padding:0 40px 52px;max-width:1320px;pointer-events:none}
 .herocopy > *{pointer-events:auto}
 .herocopy .mega{pointer-events:none}
@@ -148,8 +147,7 @@ details > summary::marker{color:var(--acc)}
 .ticker:hover .track{animation-play-state:paused}
 .track span{display:inline-flex;align-items:baseline;gap:10px}
 .track b{font:400 30px/1 var(--display);color:var(--fg);letter-spacing:.01em}
-.track small{font:400 12.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--fg2)}
-.track span:nth-child(3n+1) b{color:var(--acc)}
+.track small{font:400 14px/1 var(--ui);color:var(--fg2)}
 @keyframes tick{to{transform:translateX(-50%)}}
 
 /* feature index */
@@ -387,7 +385,7 @@ table.elig-t tr.took td{background:rgba(94,224,143,.05)}
 .gpagrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start}
 .gpagrid .panel{margin:0}
 .gpaout{position:sticky;top:20px}
-.gpabig{font:400 clamp(4.5rem,9vw,7rem)/.9 var(--display);color:var(--acc);margin:4px 0 6px}
+.gpabig{font:400 clamp(4.5rem,9vw,7rem)/.9 var(--display);color:var(--fg);margin:4px 0 6px}
 .gpabig small{font:500 18px var(--ui);color:var(--muted);margin-left:6px}
 .gparow{display:grid;grid-template-columns:1fr 90px 90px 34px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
 .gparow .code{font:700 14px var(--mono)}
@@ -429,8 +427,9 @@ main.notfound h1{font:400 clamp(3rem,8vw,6rem)/.9 var(--display);text-transform:
 @media (max-width:760px){
   :root{--rail:0px}
   .rail{inset:auto 0 0 0;width:auto;height:64px;flex-direction:row;justify-content:flex-start;gap:2px;padding:4px 6px calc(4px + env(safe-area-inset-bottom));
-    border-right:0;border-top:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
-  .rail a{width:58px;flex:none;padding:6px 0}
+    border-right:0;border-top:1px solid var(--line)}
+  .rail a{width:auto;flex:1 1 0;min-width:0;padding:6px 0;font-size:10.5px}
+  .rail a svg{width:20px;height:20px}
   .rail .mark,.rail .railfoot{display:none}
   .app{padding-bottom:70px}
   .loading{bottom:80px}
@@ -438,7 +437,7 @@ main.notfound h1{font:400 clamp(3rem,8vw,6rem)/.9 var(--display);text-transform:
   .hero{min-height:calc(100svh - 64px);flex-direction:column;align-items:stretch}
   #graph{position:relative;inset:auto;height:40svh;flex:none}
   .herocopy{padding:0 18px 34px}
-  .graphnote{left:16px;right:16px;top:14px;text-align:center;font-size:11px}
+  .graphnote{position:static;margin:2px 18px 14px;text-align:left;max-width:none;font-size:12.5px}
   .mega .outline{-webkit-text-stroke-width:1.5px}
   .index,.about{padding:56px 18px 16px}
   .foot{padding:20px 18px 30px}
