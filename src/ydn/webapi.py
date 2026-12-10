@@ -7,7 +7,7 @@ import json
 import re
 
 from .agent import SYSTEM, TOOLS, DegreeAgent
-from .audit import Auditor, Result, degree_checks, infer_major_subjects
+from .audit import Auditor, Result, degree_checks, infer_major_subjects, total_subjects
 from .catalog import BucketLibrary, Catalog
 from . import reference
 from .codes import parse_code
@@ -237,6 +237,10 @@ def _view(r: Result, attempts, cat, depth: int, section: str, header: str, used_
             v["chosen"] = [c.node.label for c in r.children if c.status != "not_chosen" and c.node.label]
         return v
     title = label or header or FRIENDLY.get(n.kind, "Requirement")
+    subj = total_subjects(n.text, S["catalog"].subjects) if n.kind == "total" else set()
+    if subj:            # a real requirement ("53 credits from EECS courses"), not the degree's credit total
+        v["kind"] = "subject_total"
+        title = label or f"Total {'/'.join(sorted(subj))} credits"
     if n.kind == "bucket" and S.get("agent_auditor") is not None:
         spec, why = S["agent_auditor"].resolve_bucket(n)
         name = spec.short if spec else ("Covered by your other program" if why == "covered" else "")
@@ -321,7 +325,8 @@ def audit_attempts(pid: str, att, major_override: str = "", stream: str = "") ->
     # Headline credits. Most programs have no "overall total" rule, so the page used to show "0 of 120";
     # count the student's credits directly and take the target from the total rule, else the sections' totals.
     pool = [a for a in att if a.counts]
-    totals = [n.credits for n in tree.walk() if n.kind == "total" and n.credits]
+    totals = [n.credits for n in tree.walk()            # "53 credits from EECS courses" isn't the degree's total
+              if n.kind == "total" and n.credits and not total_subjects(n.text, cat.subjects)]
     need = totals[0] if totals else sum(c.credits for c in tree.children if c.kind == "group") or None
     source = "total rule" if totals else ("section totals" if need else None)
     # An Honours bachelor's degree is 120 credits; when its page lists only some sections, their sum is too low.

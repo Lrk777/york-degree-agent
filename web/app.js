@@ -497,7 +497,7 @@ function render(out) {
   const all = out.sections.flatMap((s) => leaves(s));
   const reqs = all.filter((l) => !["total", "upper_level"].includes(l.kind) && l.status !== "info");
   const n = (s) => reqs.filter((l) => l.status === s).length;
-  const total = all.find((l) => l.kind === "total");
+  const total = all.find((l) => l.kind === "total" && /of [\d.]+ credits done/.test(l.message || ""));
   const upper = all.find((l) => l.kind === "upper_level");
   let done = 0, ip = 0, need = 120;
   if (total) {

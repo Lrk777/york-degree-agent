@@ -272,11 +272,14 @@ class Auditor:
             return
         if n.kind in ("upper_level", "total"):
             lvl = 3000 if n.kind == "upper_level" else 0
-            done = sum(a.credits for a in pool if a.status == "passed" and a.code.level >= lvl)
-            ip = sum(a.credits for a in pool if a.status == "in_progress" and a.code.level >= lvl)
+            subj = total_subjects(n.text, self.catalog.subjects) if n.kind == "total" else set()
+            ok = [a for a in pool if a.code.level >= lvl and (not subj or a.code.subj in subj)]
+            done = sum(a.credits for a in ok if a.status == "passed")
+            ip = sum(a.credits for a in ok if a.status == "in_progress")
             r.need = max(0.0, n.credits - done - ip)
             r.status = "met" if done >= n.credits else ("in_progress" if done + ip >= n.credits else "missing")
-            r.message = f"{done:g} of {n.credits:g} credits done" + (f", {ip:g} in progress" if ip else "")
+            what = f"{'/'.join(sorted(subj))} credits" if subj else "credits"
+            r.message = f"{done:g} of {n.credits:g} {what} done" + (f", {ip:g} in progress" if ip else "")
 
     @staticmethod
     def _credit_result(r: Result, got: list[Attempt], need: float):
@@ -285,6 +288,15 @@ class Auditor:
         r.used, r.need = got, max(0.0, need - done - ip)
         r.status = "met" if done >= need else ("in_progress" if done + ip >= need else "missing")
         r.message = f"{done:g} of {need:g} credits" + (f" (+{ip:g} in progress)" if ip else "")
+
+
+def total_subjects(text: str, known: set) -> set:
+    """Subjects a "total" rule is limited to: "...total of at least 53 credits from EECS courses" -> {"EECS"},
+    "credits from biology (SC/BIOL) courses, as required for an overall total..." -> {"BIOL"}. Empty = any course."""
+    found = set()
+    for phrase in re.findall(r"credits? (?:from|in) ([^;.,]{0,40}?)courses", text or ""):
+        found |= {s for s in re.findall(r"(?:[A-Z]{2}/)?([A-Z]{2,4})\b", phrase) if s in known}
+    return found
 
 
 def _is_elective(n: Node) -> bool:
