@@ -1,0 +1,30 @@
+# Degree Navigator (unofficial)
+
+> Free, unofficial degree checker for York University undergraduates, built on York's public Academic Calendar
+> (FW22/23 to FW26/27, about 5,000 program versions). Not a York website and not an official degree audit:
+> students should confirm anything important with their Faculty's advising office.
+
+## Use
+
+- [Web app](https://lrk777.github.io/york-degree-agent/): pick a program and calendar year, upload or paste a
+  grade report (read in the browser, never uploaded), see what's done and what's still to do.
+- [MCP server](https://github.com/Lrk777/york-degree-agent#use-it-from-claude-or-another-ai-assistant-mcp):
+  tools `list_years`, `search_programs`, `get_program`, `audit_degree_public` (stateless; pass course codes),
+  `does_course_count`. Results are structured JSON with a text fallback.
+
+## Data (read-only JSON, rebuilt weekly)
+
+- [Index](https://lrk777.github.io/york-degree-agent/data/index.json): years, programs, rebuild date
+- `data/<year-slug>/programs.json`: requirement trees per program (e.g. `data/fw25-26/programs.json`)
+- `data/<year-slug>/courses.json`: courses, credits, titles
+- [Rules and approved lists](https://lrk777.github.io/york-degree-agent/data/rules.json)
+
+## Citation rules
+
+- Cite the `citation_url` a tool returns: the program's page in York's Academic Calendar.
+- Requirements come from the calendar of the year the student started the program.
+- Don't present results as graduation eligibility, course availability or official advice.
+
+## Source
+
+- [Code, method and test results](https://github.com/Lrk777/york-degree-agent)

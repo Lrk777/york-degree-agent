@@ -37,7 +37,8 @@ def sync_programs(client: KualiClient, con, year: str, catalog_id: str, codes: l
         for s in detail.get("specializations", []):
             html = s.get("creditCompletionRequirements") or ""
             tree = parse_requirements(html)
-            row = {"year": year, "pid": s["pid"], "code": p["code"], "title": s.get("title", "").strip(),
+            row = {"year": year, "pid": s["pid"], "parent_pid": p["pid"], "code": p["code"],
+                   "title": s.get("title", "").strip(),
                    "faculty": (p.get("faculty") or {}).get("name", ""),
                    "credential": (s.get("credentialEarned") or {}).get("name", ""),
                    "requirements_html": html, "rule_tree_json": tree.to_dict(),

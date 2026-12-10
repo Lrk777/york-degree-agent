@@ -130,6 +130,7 @@ def test_export_then_webapi_end_to_end(tmp_path):
     cov = idx["coverage"]["FW25/26"]
     assert cov["rules"] > 0 and 0 < cov["checkable_pct"] <= 100
     d = tmp_path / "site" / "fw25-26"
+    assert json.loads((d / "programs.json").read_text())["S1"]["calendar_pid"] == "P1"   # for calendar links
     webapi.load_year("FW25/26", (d / "courses.json").read_text(), (d / "programs.json").read_text(),
                      (tmp_path / "site/rules.json").read_text(), (d / "chunks.json").read_text())
     out = json.loads(webapi.audit("S1", "SC MATH 2030 3.00 B\nAP HIST 1010 6.00 A\nStudent number: 219999999"))
