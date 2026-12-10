@@ -323,9 +323,16 @@ def audit_attempts(pid: str, att, major_override: str = "", stream: str = "") ->
     pool = [a for a in att if a.counts]
     totals = [n.credits for n in tree.walk() if n.kind == "total" and n.credits]
     need = totals[0] if totals else sum(c.credits for c in tree.children if c.kind == "group") or None
+    source = "total rule" if totals else ("section totals" if need else None)
+    # An Honours bachelor's degree is 120 credits; when its page lists only some sections, their sum is too low.
+    # Minors (a part of a degree) and degrees like the 60-credit BEd keep the sum.
+    parts = p["title"].split(" - ")
+    if not totals and len(parts) >= 3 and "Bachelor" in parts[1] and "Honours" in parts[-1] \
+            and "Minor" not in parts[-1].replace("Major/Minor", "") and (need or 0) < 120:
+        need, source = 120.0, "Honours degree (120 credits)"
     credits = {"done": sum(a.credits for a in pool if a.status == "passed"),
                "in_progress": sum(a.credits for a in pool if a.status == "in_progress"),
-               "need": need, "from": "total rule" if totals else ("section totals" if need else None)}
+               "need": need, "from": source}
     return ({"program": p["title"], "year": S["year"], "major_subjects": sorted(major),
                        "streams": streams, "result": agent.result.to_dict(), "report": render(agent.result),
                        "open": agent.tool("get_progress", {})["open_requirements"],

@@ -145,3 +145,27 @@ def test_headline_credits_without_a_total_rule(catalog):
     out2 = json.loads(webapi.audit("Q", SYNTH))
     assert out2["credits"]["done"] == done > 0
     assert out2["credits"]["need"] == sum(s.credits for s in tree.children) and out2["credits"]["from"] == "section totals"
+
+
+def test_honours_degree_target_is_at_least_120(catalog):
+    # FW23/24: Computer Science BA Honours has no total rule and its sections add up to 53, so the page said
+    # "78 of 53 credits". An Honours bachelor's degree is 120 credits; minors and the 60-credit BEd keep their sums.
+    import yaml
+    tree = parse_requirements((FIX / "real_ds_bsc_honours_fw25_26.html").read_text())
+    for sec in tree.children:
+        sec.children = [c for c in sec.children if c.kind != "total"]
+    tree.children = [sec for sec in tree.children if not any(n.kind == "total" for n in sec.walk())][:2]
+    small = sum(s.credits for s in tree.children)
+    assert 0 < small < 120
+    courses = [{"c": f"{c.code.full} {c.credits:.2f}", "t": c.title, "cr": c.credits} for c in catalog.courses]
+    titles = {"H": "Computer Science - Bachelor of Arts - Honours", "M": "Biology - Bachelor of Science - Honours Minor",
+              "E": "Primary/Junior - Bachelor of Education - Concurrent",
+              "J": "Economics - Bachelor of Arts - Honours Major/Minor"}
+    programs = {k: {"code": "AP-X", "title": v, "faculty": "", "tree": tree.to_dict()} for k, v in titles.items()}
+    rules = yaml.safe_load((ROOT / "rules/buckets.yaml").read_text())
+    webapi.load_year("FW25/26", json.dumps({"courses": courses, "subjects": {}}), json.dumps(programs),
+                     json.dumps(rules, default=str), "[]")
+    need = {k: json.loads(webapi.audit(k, SYNTH))["credits"] for k in titles}
+    assert need["H"]["need"] == 120 and need["H"]["from"] == "Honours degree (120 credits)"
+    assert need["J"]["need"] == 120
+    assert need["M"]["need"] == small and need["E"]["need"] == small and need["M"]["from"] == "section totals"
