@@ -1238,6 +1238,10 @@ function layoutGraph() {
   const narrow = G.w < 760;
   // the web fills the hero behind the headline; courses under the copy are drawn faint (phones: the canvas is its own band)
   const c = document.querySelector(".herocopy .mega").getBoundingClientRect(), d = document.querySelector(".herocopy").getBoundingClientRect();
+  // body copy (lede, search, buttons): even the lit path fades there so the text stays readable
+  const rs = [".lede", ".herosearch", ".herocopy .row"].map((q) => document.querySelector(q).getBoundingClientRect());
+  G.body = { x0: Math.min(...rs.map((b) => b.left)) - r.left - 10, x1: Math.max(...rs.map((b) => b.right)) - r.left + 10,
+    y0: Math.min(...rs.map((b) => b.top)) - r.top - 10, y1: Math.max(...rs.map((b) => b.bottom)) - r.top + 10 };
   G.copy = { x0: c.left - r.left - 12, x1: Math.max(c.right, d.left + 760) - r.left + 12, y0: c.top - r.top - 12, y1: d.bottom - r.top };
   const x0 = G.w * 0.06, x1 = G.w * (narrow ? 0.9 : 0.94), y0 = narrow ? 34 : 92, y1 = G.h - (narrow ? 52 : 70);
   const byLvl = {};
@@ -1265,18 +1269,20 @@ function drawGraph(t) {
   const focus = G.hover >= 0 ? G.hover : G.targets[G.auto % G.targets.length];
   const lit = ancestors(focus);
   const under0 = (x, y) => G.copy && x > G.copy.x0 && x < G.copy.x1 && y > G.copy.y0 && y < G.copy.y1;
+  const inBody = (x, y) => G.body && x > G.body.x0 && x < G.body.x1 && y > G.body.y0 && y < G.body.y1;
   const pos = G.nodes.map((n) => REDUCED ? [n.x, n.y] : [n.x + Math.sin(t / 2600 + n.ph) * 5, n.y + Math.cos(t / 3100 + n.ph) * 5]);
   for (const e of G.edges) {
     const [ax, ay] = pos[e.a], [bx, by] = pos[e.b], on = lit.has(e.a) && lit.has(e.b);
     const mx = (ax + bx) / 2, my = Math.min(ay, by) - 18;
     cx.beginPath(); cx.moveTo(ax, ay); cx.quadraticCurveTo(mx, my, bx, by);
-    cx.strokeStyle = on ? "rgba(255,91,20,.85)" : under0(ax, ay) || under0(bx, by) ? "rgba(246,241,235,.04)" : "rgba(246,241,235,.09)";
+    const dim = inBody(ax, ay) || inBody(bx, by) || inBody(mx, (ay + by) / 2);
+    cx.strokeStyle = on ? (dim ? "rgba(255,91,20,.3)" : "rgba(255,91,20,.85)") : under0(ax, ay) || under0(bx, by) ? "rgba(246,241,235,.04)" : "rgba(246,241,235,.09)";
     cx.lineWidth = on ? 1.6 : 1; cx.stroke();
     if (!REDUCED) {
       const p = (t / (on ? 2200 : 7000) + e.s) % 1, q = 1 - p;
       const px = q * q * ax + 2 * q * p * mx + p * p * bx, py = q * q * ay + 2 * q * p * my + p * p * by;
       cx.beginPath(); cx.arc(px, py, on ? 2.6 : 1.4, 0, 6.29);
-      cx.fillStyle = on ? "#ff7a3d" : "rgba(246,241,235,.25)"; cx.fill();
+      cx.fillStyle = on ? (dim ? "rgba(255,122,61,.35)" : "#ff7a3d") : "rgba(246,241,235,.25)"; cx.fill();
     }
   }
   cx.font = '11px "Anonymous Pro", ui-monospace, monospace';
@@ -1286,7 +1292,7 @@ function drawGraph(t) {
   for (const i of order) {
     const n = G.nodes[i], [x, y] = pos[i], on = lit.has(i), me = i === focus, faint = !on && under(x, y);
     cx.beginPath(); cx.arc(x, y, me ? 6 : on ? 4 : 2.6, 0, 6.29);
-    cx.fillStyle = me ? "#ff5b14" : on ? "#ff7a3d" : faint ? "rgba(246,241,235,.16)" : "rgba(246,241,235,.5)"; cx.fill();
+    cx.fillStyle = me ? "#ff5b14" : on ? (inBody(x, y) ? "rgba(255,122,61,.35)" : "#ff7a3d") : faint ? "rgba(246,241,235,.16)" : "rgba(246,241,235,.5)"; cx.fill();
     if (me) { cx.beginPath(); cx.arc(x, y, 12 + (REDUCED ? 0 : Math.sin(t / 300) * 2), 0, 6.29); cx.strokeStyle = "rgba(255,91,20,.45)"; cx.lineWidth = 1; cx.stroke(); }
     if (faint || (under(x, y) && !me)) continue;     // no labels over the headline, except the course in focus
     const tw = cx.measureText(n.code).width, flip = x + 8 + tw > G.w - 8;
