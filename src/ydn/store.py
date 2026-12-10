@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS offerings (
   ay TEXT NOT NULL, course_full TEXT NOT NULL, terms TEXT NOT NULL, sections INTEGER, fetched TEXT,
   PRIMARY KEY (ay, course_full));
 CREATE TABLE IF NOT EXISTS programs (
-  year TEXT NOT NULL, pid TEXT NOT NULL, code TEXT, title TEXT, faculty TEXT,
+  year TEXT NOT NULL, pid TEXT NOT NULL, parent_pid TEXT, code TEXT, title TEXT, faculty TEXT,
   credential TEXT, requirements_html TEXT, rule_tree_json TEXT, policy_json TEXT,
   PRIMARY KEY (year, pid));
 CREATE TABLE IF NOT EXISTS calendar_text (
