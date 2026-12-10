@@ -70,11 +70,11 @@ def export_year(con, year: str, out: Path, ay_offerings: str | None = None) -> d
                                                   "offerings": offer, "offerings_year": ay_offerings},
                                                  separators=(",", ":")))
     progs = {}
-    for pid, code, title, fac, cred, tree, pol in con.execute(
-            "SELECT pid, code, title, faculty, credential, rule_tree_json, policy_json FROM programs WHERE year=? "
-            "ORDER BY title", (year,)).fetchall():
+    for pid, parent, code, title, fac, cred, tree, pol in con.execute(
+            "SELECT pid, parent_pid, code, title, faculty, credential, rule_tree_json, policy_json FROM programs "
+            "WHERE year=? ORDER BY title", (year,)).fetchall():
         progs[pid] = {"code": code, "title": title, "faculty": fac, "credential": cred, "tree": json.loads(tree),
-                      "policy": json.loads(pol or "{}")}
+                      "policy": json.loads(pol or "{}"), "calendar_pid": parent}
     (out / "programs.json").write_text(json.dumps(progs, separators=(",", ":")))
     chunks = [{"text": t, "source": s, "section": sec, "url": u or ""} for s, sec, t, u in con.execute(
         "SELECT source, section, text, url FROM calendar_text WHERE year=?", (year,)).fetchall()]
