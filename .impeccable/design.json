@@ -1,0 +1,515 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T17:01:27+00:00",
+  "title": "Design System: Degree Navigator",
+  "extensions": {
+    "colorMeta": {
+      "electric-orange": {
+        "role": "primary",
+        "displayName": "Electric Orange",
+        "canonical": "oklch(68.3% 0.211 39)",
+        "tonalRamp": [
+          "#180502",
+          "#441201",
+          "#762000",
+          "#ab2f00",
+          "#e24100",
+          "#f97b51",
+          "#ffad8e",
+          "#ffdec9"
+        ]
+      },
+      "orange-hover": {
+        "role": "primary",
+        "displayName": "Ember",
+        "canonical": "oklch(72.6% 0.178 43)",
+        "tonalRamp": [
+          "#160602",
+          "#401705",
+          "#6e2a06",
+          "#a03e04",
+          "#d45509",
+          "#ec865a",
+          "#ffb493",
+          "#ffe1cc"
+        ]
+      },
+      "orange-ink": {
+        "role": "primary",
+        "displayName": "Orange Ink",
+        "canonical": "oklch(16.5% 0.034 46)",
+        "tonalRamp": [
+          "#0d0a09",
+          "#2b2320",
+          "#4c3f39",
+          "#6f5d54",
+          "#947d72",
+          "#b4a097",
+          "#d5c6bf",
+          "#f6ece8"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "oklch(15.6% 0.004 48)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262524",
+          "#434241",
+          "#636160",
+          "#848280",
+          "#a7a4a3",
+          "#cac9c8",
+          "#efeeed"
+        ]
+      },
+      "surface-1": {
+        "role": "neutral",
+        "displayName": "Surface 1",
+        "canonical": "oklch(19.0% 0.006 56)",
+        "tonalRamp": [
+          "#0c0b0b",
+          "#262524",
+          "#444140",
+          "#64605e",
+          "#85817f",
+          "#a7a4a2",
+          "#cbc8c7",
+          "#f0eeed"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Surface 2",
+        "canonical": "oklch(22.1% 0.009 59)",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262523",
+          "#44413f",
+          "#64605d",
+          "#86817d",
+          "#a8a4a1",
+          "#ccc8c6",
+          "#f0eeec"
+        ]
+      },
+      "surface-3": {
+        "role": "neutral",
+        "displayName": "Surface 3",
+        "canonical": "oklch(26.1% 0.012 56)",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272423",
+          "#45413e",
+          "#66605c",
+          "#88817c",
+          "#aaa4a0",
+          "#cdc8c5",
+          "#f1eeec"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Text",
+        "canonical": "oklch(96.0% 0.010 73)",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262523",
+          "#44423f",
+          "#64615c",
+          "#86817c",
+          "#a8a4a0",
+          "#cbc9c5",
+          "#f0eeec"
+        ]
+      },
+      "text-2": {
+        "role": "neutral",
+        "displayName": "Text 2",
+        "canonical": "oklch(82.1% 0.018 62)",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#282422",
+          "#46413c",
+          "#676059",
+          "#8a8078",
+          "#aca39d",
+          "#cec8c3",
+          "#f2eeea"
+        ]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "oklch(67.4% 0.021 65)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#282421",
+          "#47413b",
+          "#685f57",
+          "#8c8075",
+          "#ada39a",
+          "#cfc8c1",
+          "#f2ede9"
+        ]
+      },
+      "done-green": {
+        "role": "status",
+        "displayName": "Done Green",
+        "canonical": "oklch(81.4% 0.163 153)",
+        "tonalRamp": [
+          "#020f06",
+          "#042e16",
+          "#005028",
+          "#00763b",
+          "#009d51",
+          "#5ebc7f",
+          "#9adbad",
+          "#d1fbdc"
+        ]
+      },
+      "progress-amber": {
+        "role": "status",
+        "displayName": "Progress Amber",
+        "canonical": "oklch(85.1% 0.150 84)",
+        "tonalRamp": [
+          "#110a01",
+          "#322200",
+          "#583d00",
+          "#815900",
+          "#ab7800",
+          "#c79e45",
+          "#e4c588",
+          "#ffecc6"
+        ]
+      },
+      "missing-rose": {
+        "role": "status",
+        "displayName": "Missing Rose",
+        "canonical": "oklch(74.0% 0.163 11)",
+        "tonalRamp": [
+          "#160608",
+          "#3e161e",
+          "#6b2835",
+          "#9d3b4f",
+          "#cf516b",
+          "#e88292",
+          "#ffb0bb",
+          "#ffdfe5"
+        ]
+      },
+      "advisor-violet": {
+        "role": "status",
+        "displayName": "Advisor Violet",
+        "canonical": "oklch(76.4% 0.134 294)",
+        "tonalRamp": [
+          "#0c0914",
+          "#26203c",
+          "#443968",
+          "#655498",
+          "#8771c9",
+          "#a898e0",
+          "#cbc0f7",
+          "#efe9ff"
+        ]
+      },
+      "info-blue": {
+        "role": "status",
+        "displayName": "Info Blue",
+        "canonical": "oklch(83.7% 0.092 238)",
+        "tonalRamp": [
+          "#050c11",
+          "#132834",
+          "#23465c",
+          "#346786",
+          "#488ab2",
+          "#7aaccd",
+          "#aacfe8",
+          "#dbf2ff"
+        ]
+      },
+      "orange-wash": {
+        "role": "tint",
+        "displayName": "Orange Wash",
+        "note": "Orange Wash: electric-orange at 11 to 14% alpha over the surface"
+      },
+      "done-wash": {
+        "role": "tint",
+        "displayName": "Done Wash",
+        "note": "Done Wash: done-green at 11 to 14% alpha over the surface"
+      },
+      "progress-wash": {
+        "role": "tint",
+        "displayName": "Progress Wash",
+        "note": "Progress Wash: progress-amber at 11 to 14% alpha over the surface"
+      },
+      "missing-wash": {
+        "role": "tint",
+        "displayName": "Missing Wash",
+        "note": "Missing Wash: missing-rose at 11 to 14% alpha over the surface"
+      },
+      "advisor-wash": {
+        "role": "tint",
+        "displayName": "Advisor Wash",
+        "note": "Advisor Wash: advisor-violet at 11 to 14% alpha over the surface"
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "note": "warm white at 9%"
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "note": "warm white at 17%"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero headline only; second line outlined."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "View titles and home section titles, uppercase."
+      },
+      "stat": {
+        "displayName": "Stat",
+        "purpose": "Big numbers: results summary, plan stats, what-if, GPA, ticker."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel headings."
+      },
+      "title-sm": {
+        "displayName": "Title Sm",
+        "purpose": "Section heads inside panels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All prose and UI copy."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, captions, legends."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Button labels."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Course codes and data only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating",
+        "value": "0 12px 32px rgba(0,0,0,.45)",
+        "purpose": "Loading toast."
+      },
+      {
+        "name": "dropdown",
+        "value": "0 18px 40px rgba(0,0,0,.5)",
+        "purpose": "Hero search results."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 3px rgba(255,91,20,.14)",
+        "purpose": "Focused inputs, with an orange border."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "All settling motion: view entry, feature-row indent and arrow, progress fill."
+      },
+      {
+        "name": "view-in",
+        "value": "0.35s; opacity 0 and translateY(6px) to rest",
+        "purpose": "View switch."
+      },
+      {
+        "name": "hover",
+        "value": "0.15s to 0.25s",
+        "purpose": "Colour, border and background changes."
+      },
+      {
+        "name": "press",
+        "value": "scale(.97) over 0.12s",
+        "purpose": "Buttons."
+      },
+      {
+        "name": "ticker",
+        "value": "60s linear infinite; pauses on hover",
+        "purpose": "Stats ticker."
+      },
+      {
+        "name": "graph-tour",
+        "value": "4.2s per focus course; edge sparks 2.2s lit, 7s at rest",
+        "purpose": "Hero graph auto tour."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "durations to 0.01ms; ticker stops and wraps; graph holds still",
+        "purpose": "prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack-detail",
+        "value": "1000px"
+      },
+      {
+        "name": "single-column",
+        "value": "820px"
+      },
+      {
+        "name": "phone-tabbar",
+        "value": "760px"
+      }
+    ],
+    "layout": {
+      "rail": "76px (64px bottom bar under 760px)",
+      "viewMax": "1180px",
+      "homeSectionMax": "1240px"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one orange action per area.",
+      "html": "<button class=\"ds-btn-primary\">Check my degree <svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></button>",
+      "css": ".ds-btn-primary{font:600 14.5px/1.2 var(--ui,\"Fira Sans\",system-ui,sans-serif);display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;cursor:pointer;transition:background .18s,border-color .18s,transform .12s,color .18s;background:var(--acc,#ff5b14);color:var(--acc-ink,#1a0903);border:1px solid var(--acc,#ff5b14)}.ds-btn-primary:hover{background:var(--acc2,#ff7a3d);border-color:var(--acc2,#ff7a3d)}.ds-btn-primary:active{transform:scale(.97)}.ds-btn-primary:focus-visible{outline:2px solid var(--acc,#ff5b14);outline-offset:3px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Default button on dark surfaces; ghost variant drops the fill.",
+      "html": "<button class=\"ds-btn\">Add a term</button> <button class=\"ds-btn ds-ghost\">Try a sample student</button>",
+      "css": ".ds-btn{font:600 14.5px/1.2 var(--ui,\"Fira Sans\",system-ui,sans-serif);display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;cursor:pointer;transition:background .18s,border-color .18s,transform .12s,color .18s;background:var(--s2,#1e1a17);color:var(--fg,#f6f1eb);border:1px solid var(--line2,rgba(255,236,222,.17))}.ds-btn:hover{background:var(--s3,#29231f);border-color:rgba(255,236,222,.3)}.ds-btn:active{transform:scale(.97)}.ds-btn:focus-visible{outline:2px solid var(--acc,#ff5b14);outline-offset:3px}.ds-ghost{background:transparent}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text field; focus turns the border orange with a soft orange halo.",
+      "html": "<input class=\"ds-input\" placeholder=\"Find your program: data science, psychology BA…\">",
+      "css": ".ds-input{font:400 15.5px/1.55 var(--ui,\"Fira Sans\",system-ui,sans-serif);color:var(--fg,#f6f1eb);padding:10px 12px;border:1px solid var(--line2,rgba(255,236,222,.17));border-radius:8px;background:var(--s1,#161311);width:100%;transition:border-color .15s,background .15s}.ds-input::placeholder{color:var(--muted,#a09489)}.ds-input:hover{border-color:rgba(255,236,222,.28)}.ds-input:focus{outline:none;border-color:var(--acc,#ff5b14);background:var(--s2,#1e1a17);box-shadow:0 0 0 3px var(--acc-soft,rgba(255,91,20,.14))}"
+    },
+    {
+      "name": "Icon Rail",
+      "kind": "nav",
+      "refersTo": "rail-item",
+      "description": "Left icon rail; becomes a 64px bottom tab bar under 760px.",
+      "html": "<nav class=\"ds-rail\"><a href=\"#\"><svg viewBox=\"0 0 24 24\"><path d=\"M3.5 11 12 4l8.5 7\"/><path d=\"M5.5 9.5V20h13V9.5\"/></svg><span>Home</span></a><a class=\"on\" href=\"#\"><svg viewBox=\"0 0 24 24\"><rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2.5\"/><path d=\"m8.8 13.2 2.2 2.2 4.3-4.6\"/></svg><span>Check</span></a><a href=\"#\"><svg viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"5\" height=\"16\" rx=\"1.6\"/><rect x=\"9.5\" y=\"4\" width=\"5\" height=\"11\" rx=\"1.6\"/><rect x=\"16\" y=\"4\" width=\"5\" height=\"7\" rx=\"1.6\"/></svg><span>Plan</span></a></nav>",
+      "css": ".ds-rail{width:76px;background:var(--s1,#161311);border-right:1px solid var(--line,rgba(255,236,222,.09));display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 0}.ds-rail a{width:62px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px;border-radius:10px;color:var(--fg2,#cdc2b9);text-decoration:none;font:500 11px var(--ui,\"Fira Sans\",system-ui,sans-serif);transition:background .2s,color .2s}.ds-rail svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}.ds-rail a:hover{background:var(--s2,#1e1a17);color:var(--fg,#f6f1eb)}.ds-rail a.on{background:var(--acc-soft,rgba(255,91,20,.14));color:var(--acc,#ff5b14)}.ds-rail a:focus-visible{outline:2px solid var(--acc,#ff5b14);outline-offset:3px}"
+    },
+    {
+      "name": "Status Chips and Pills",
+      "kind": "chip",
+      "refersTo": "chip-done",
+      "description": "Status by hue, dot shape and a word.",
+      "html": "<span class=\"ds-chip ds-done\"><i></i>EECS 1012</span> <span class=\"ds-chip ds-ip\"><i></i>MATH 1300</span> <span class=\"ds-chip ds-miss\"><i></i>EECS 2030</span> <span class=\"ds-pill ds-pmet\">Complete</span> <span class=\"ds-pill ds-pmiss\">Still needed · 3 cr left</span> <span class=\"ds-pill ds-pman\">Ask an advisor</span>",
+      "css": ".ds-chip{font:400 12.5px/1.5 var(--ui,\"Fira Sans\",system-ui,sans-serif);border-radius:6px;padding:3px 9px;border:1px solid transparent;display:inline-block}.ds-chip i{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px}.ds-done{background:rgba(94,224,143,.11);color:#5ee08f;border-color:rgba(94,224,143,.25)}.ds-ip{background:rgba(252,197,72,.12);color:#fcc548;border-color:rgba(252,197,72,.26)}.ds-ip i{background:linear-gradient(90deg,currentColor 50%,transparent 50%);box-shadow:inset 0 0 0 1.5px currentColor}.ds-miss{background:rgba(255,122,146,.12);color:#ff7a92;border-color:rgba(255,122,146,.28);font-weight:600}.ds-miss i{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}.ds-pill{font:600 12px var(--ui,\"Fira Sans\",system-ui,sans-serif);padding:3px 10px;border-radius:999px}.ds-pmet{background:rgba(94,224,143,.11);color:#5ee08f}.ds-pmiss{background:rgba(255,122,146,.12);color:#ff7a92}.ds-pman{background:rgba(183,161,255,.13);color:#b7a1ff}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Surface 1 container; Anton or Fira title, no shadow.",
+      "html": "<section class=\"ds-panel\"><h3>To do</h3><p>Two requirements left in Major. Ask an advisor about one.</p></section>",
+      "css": ".ds-panel{background:var(--s1,#161311);border:1px solid var(--line,rgba(255,236,222,.09));border-radius:12px;padding:22px 24px;color:var(--fg2,#cdc2b9);font:400 15.5px/1.55 var(--ui,\"Fira Sans\",system-ui,sans-serif)}.ds-panel h3{font:400 1.9rem/1 var(--display,Anton,Impact,\"Arial Narrow\",sans-serif);text-transform:uppercase;color:#ff7a92;margin:0 0 12px}.ds-panel p{margin:0}"
+    },
+    {
+      "name": "Term Board Card",
+      "kind": "custom",
+      "refersTo": "term-card",
+      "description": "Draggable course card recoloured by prerequisite state.",
+      "html": "<div class=\"ds-pchip ds-met\" tabindex=\"0\"><span class=\"c\">EECS 2030</span><span class=\"t\">Advanced Object Oriented Programming</span><span class=\"n\">Prereqs met</span></div><div class=\"ds-pchip ds-pmissing\" tabindex=\"0\"><span class=\"c\">EECS 3101</span><span class=\"t\">Design and Analysis of Algorithms</span><span class=\"n\">Needs EECS 2011</span></div>",
+      "css": ".ds-pchip{display:grid;gap:2px;padding:9px 10px;border-radius:9px;background:var(--s2,#1e1a17);border:1px solid var(--line2,rgba(255,236,222,.17));margin-bottom:6px;cursor:grab;transition:border-color .2s,background .2s}.ds-pchip:focus-visible{outline:2px solid var(--acc,#ff5b14);outline-offset:3px}.ds-pchip .c{font:700 14px var(--mono,\"Anonymous Pro\",ui-monospace,monospace);color:var(--fg,#f6f1eb)}.ds-pchip .t{font:400 12.5px var(--ui,\"Fira Sans\",system-ui,sans-serif);color:var(--fg2,#cdc2b9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-pchip .n{font:400 12px var(--ui,\"Fira Sans\",system-ui,sans-serif)}.ds-met{border-color:rgba(94,224,143,.4);background:linear-gradient(180deg,rgba(94,224,143,.11),var(--s2,#1e1a17))}.ds-met .n{color:#5ee08f}.ds-pmissing{border-color:rgba(255,122,146,.5);background:linear-gradient(180deg,rgba(255,122,146,.12),var(--s2,#1e1a17))}.ds-pmissing .n{color:#ff7a92}"
+    },
+    {
+      "name": "Explorer Row",
+      "kind": "custom",
+      "refersTo": "explorer-row",
+      "description": "Course list row: mono code, truncated title, status chip; orange border on hover and selection.",
+      "html": "<button class=\"ds-xrow\"><span class=\"c\">MATH 1090</span><span class=\"t\">Introduction to Logic for Computer Science</span><span class=\"ds-chip ds-done\">can take</span></button>",
+      "css": ".ds-xrow{display:grid;grid-template-columns:118px 1fr auto;gap:10px;align-items:center;text-align:left;width:100%;padding:11px 14px;border-radius:10px;background:var(--s1,#161311);border:1px solid var(--line,rgba(255,236,222,.09));cursor:pointer;font:400 14px var(--ui,\"Fira Sans\",system-ui,sans-serif)}.ds-xrow:hover,.ds-xrow:focus-visible{border-color:var(--acc,#ff5b14);background:var(--s2,#1e1a17);outline:none}.ds-xrow .c{font:700 14px var(--mono,\"Anonymous Pro\",ui-monospace,monospace);color:var(--fg,#f6f1eb)}.ds-xrow .t{color:var(--fg2,#cdc2b9);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-chip{font:400 12.5px/1.5 var(--ui,\"Fira Sans\",system-ui,sans-serif);border-radius:6px;padding:3px 9px}.ds-done{background:rgba(94,224,143,.11);color:#5ee08f;border:1px solid rgba(94,224,143,.25)}"
+    },
+    {
+      "name": "Feature Index Row",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Outlined Anton name that fills orange on hover, with a sliding arrow.",
+      "html": "<a class=\"ds-frow\" href=\"#\"><span class=\"f\">Plan</span><span class=\"d\">Drag courses into terms. Each one turns green, amber or rose as its prerequisites are met.</span><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></a>",
+      "css": ".ds-frow{display:grid;grid-template-columns:minmax(160px,32%) 1fr 28px;gap:28px;align-items:center;padding:22px 4px;border-block:1px solid var(--line,rgba(255,236,222,.09));color:var(--fg2,#cdc2b9);text-decoration:none;font:400 16px var(--ui,\"Fira Sans\",system-ui,sans-serif);transition:background .25s,padding .25s var(--ease,cubic-bezier(.16,1,.3,1))}.ds-frow .f{font:400 3.2rem/.9 var(--display,Anton,Impact,\"Arial Narrow\",sans-serif);text-transform:uppercase;color:transparent;-webkit-text-stroke:1.5px var(--fg,#f6f1eb);transition:color .25s,-webkit-text-stroke-color .25s}.ds-frow svg{color:var(--muted,#a09489);transition:transform .3s var(--ease,cubic-bezier(.16,1,.3,1)),color .2s}.ds-frow:hover,.ds-frow:focus-visible{background:linear-gradient(90deg,var(--acc-soft,rgba(255,91,20,.14)),transparent 70%);padding-left:18px;color:var(--fg,#f6f1eb);outline:none}.ds-frow:hover .f,.ds-frow:focus-visible .f{color:var(--acc,#ff5b14);-webkit-text-stroke-color:var(--acc,#ff5b14)}.ds-frow:hover svg{transform:translateX(6px);color:var(--acc,#ff5b14)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Course Web After Dark",
+    "overview": "A degree is a graph of courses, so the system is built around that graph. The home opens on York's real prerequisite chains drawn live on a canvas, a warm near-black field of faint nodes and hairline curves, with a giant condensed headline sitting in its lower third. One course at a time lights up in electric orange back to its roots. Everything after the hero is the working app: an icon rail on the left, Anton view titles, and dense Fira Sans data on tonal dark surfaces.\n\nThe mood is bold and nocturnal but practical. Display type is loud (Anton, uppercase, up to 8.6rem); the app type is calm and readable (Fira Sans at 15.5px). Depth comes from three warm surface steps and hairline borders in warm white, not from shadows. Colour carries meaning: orange is the one voice for action and selection, and four status hues (green, amber, rose, violet) plus an info blue carry degree state, each always paired with a word.\n\nThe rejected default is the form-first \"upload your transcript\" page with a stepper on white cards. The stepper survives inside the Check view as a quiet segmented control, never as the first thing a visitor sees.",
+    "keyCharacteristics": [
+      "Warm near-black ground with three raised surfaces and warm-white hairlines.",
+      "One electric orange for actions, selection, focus and the lit graph path.",
+      "Anton uppercase for display, view titles, big numbers; outlined Anton as a second voice.",
+      "Fira Sans for all UI and prose; Anonymous Pro for course codes and data.",
+      "Status by hue plus shape plus text: filled, half and hollow dots, and a label word.",
+      "Pill buttons, soft-cornered panels, no shadows at rest."
+    ],
+    "rules": [
+      {
+        "name": "The One Voice Rule",
+        "body": "Electric orange means \"act here\", \"this is selected\" or \"this is the path\". Status never borrows it, and orange never stands in for a status.",
+        "section": "colors"
+      },
+      {
+        "name": "The Status Speaks Rule",
+        "body": "Every status colour ships with its word (\"Complete\", \"In progress\", \"Still needed\", \"Ask an advisor\", \"Not checked\", \"Needs your grades\") or a screen-reader word inside the chip. Course chips also change dot shape: filled for done, half-filled for in progress, hollow for missing.",
+        "section": "colors"
+      },
+      {
+        "name": "The Codes Are Mono Rule",
+        "body": "Anonymous Pro is reserved for course codes and machine data. Names, titles and sentences are Fira Sans, even inside a course card.",
+        "section": "typography"
+      },
+      {
+        "name": "The Anton Is Uppercase Rule",
+        "body": "Anton is never set in sentence case and never below 1.45rem; it is for titles and numbers, not for reading.",
+        "section": "typography"
+      },
+      {
+        "name": "The Copy Stays Clear Rule",
+        "body": "The graph draws behind the headline but fades there: edges and nodes under the headline drop to 4% and 16% opacity with no labels, and even the lit path dims to 30 to 35% where it crosses the lede, search and buttons.",
+        "section": "layout"
+      },
+      {
+        "name": "The Only Floaters Cast Shadows Rule",
+        "body": "A shadow means the element floats over content (toast, dropdown). Panels, cards and rows never carry one.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep Electric Orange to actions, selection, focus, drop targets and the lit graph path.",
+      "**Do** pair every status hue with its word, and give course chips the filled, half or hollow dot.",
+      "**Do** set course codes in Anonymous Pro 700 and everything a student reads in Fira Sans.",
+      "**Do** set titles and big numbers in uppercase Anton, with units beside them in Fira Sans Muted.",
+      "**Do** build depth from Ground, Surface 1, 2, 3 and hairlines; tint status areas with a wash that fades into the surface.",
+      "**Do** keep 16px inputs and the bottom tab bar on phones, and respect reduced motion everywhere."
+    ],
+    "donts": [
+      "**Don't** use orange for a status, a decorative fill or a chart colour that is not the current selection.",
+      "**Don't** show a status as colour alone.",
+      "**Don't** set prose, names or titles in Anonymous Pro, or set Anton in sentence case.",
+      "**Don't** put shadows on panels, cards or rows; only floating layers cast them.",
+      "**Don't** mark status or emphasis with a thick border on one side of a card; borders are 1px all round.",
+      "**Don't** use York's logo, crest or red, or ScarletSync's name, logo or crimson.",
+      "**Don't** let the graph's labels or lit path sit at full strength behind body copy."
+    ]
+  }
+}

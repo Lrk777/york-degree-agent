@@ -646,7 +646,7 @@ function leaf(l) {
     const took = (l.items || []).filter((i) => i.state !== "missing");
     const rest = (l.items || []).filter((i) => i.state === "missing");
     inner = `<div class="req-note">${l.credits} credits from ${l.items.length > 1 ? "these courses" : "this course"}</div>
-      <div class="chips">${took.map(chip).join("")}${st !== "met" && rest.length <= 4 ? rest.map((i) => `<span class="chip ${st === "missing" ? "missing" : "option"}" title="${esc(i.title)}">${st === "missing" ? '<i class="dot" aria-hidden="true"></i>' : ""}${esc(i.course)}</span>`).join("") : ""}</div>
+      <div class="chips">${took.map(chip).join("")}${st !== "met" && rest.length <= 4 ? rest.map((i) => `<span class="chip ${st === "missing" ? "missing" : "option"}" title="${esc(i.title)}">${st === "missing" ? '<i class="dot" aria-hidden="true"></i><span class="sr">not done:</span> ' : ""}${esc(i.course)}</span>`).join("") : ""}</div>
       ${rest.length > 4 || (st === "met" && rest.length) ? `<details class="opts"><summary>${st === "met" ? "Other options" : "Options"} (${rest.length})</summary><div class="chips">${rest.map((i) => `<span class="chip option" title="${esc(i.title)}">${esc(i.course)}${i.title ? ` <small>${esc(i.title)}</small>` : ""}</span>`).join("")}</div></details>` : ""}`;
   } else if (l.kind === "bucket" && l.status === "info") {
     inner = `<div class="req-note">${esc(l.message || "")}</div>`;
